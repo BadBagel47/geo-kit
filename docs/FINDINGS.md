@@ -38,3 +38,7 @@ The report holds 473 pairs of readings (north-referenced and relative, at most 4
 - F-013: record the relative stream for diagnostics only. Built 2026-11-14 (version 0.4.0).
 - D-014: add fast-movement steps to the field test D-005. Open, waits for the owner's test.
 - D-015: large iOS offset changes glide instead of stepping. Decided and built 2026-11-14; "align to north" stays immediate.
+
+### Follow-up 2026-12-06: noxari now follows the compass stream
+
+On the owner's go, noxari replaced its stored-offset model with geo-kit's approach: the north-referenced stream drives the view with light vector smoothing (150 ms), headings are corrected to true north with the same WMM2025 code (copied from `src/wmm.ts`), and the relative stream only stands in while compass data pauses for more than 1 s. Its report now has a sparse ten-minute trace (one entry per second), as proposed in F-012 here. A physical check on the owner's phone is still pending; findings from it will be added here.
