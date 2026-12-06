@@ -18,19 +18,19 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 ## Proposed runs
 
-Proposal 2026-12-06 (letters refer to this proposal only). Ordered for: getting measurements from the owner's phone to the agent without files.
+Proposal 2026-12-06, evening (letters refer to this proposal only). Ordered for: getting measurements from the owner's phone to the agent without files.
 
 - **A** – strong model, medium level – Playtest on the test page
   - F-017 – Add network-kit's Playtest panel to the test page only: a test list for the field test, measurements added to every report, the session's trace recorded, never coordinates. The agent then fetches the reports itself.
   - Question: the language of the test list. Recommendation: Swedish, since the panel is Swedish and only the owner sees it.
-  - Shown again 2026-12-06 together with pending adaptation 1.1; the owner chose to wait.
   - Question: the test page's address. network-kit recommends an own address (a trythis.one subdomain), since every page on badbagel47.github.io shares one tester link. Recommendation: keep badbagel47.github.io for now (all pages there are the owner's own, and no other game there uses Playtest yet); move if tester links start replacing each other.
-- **B** – strong model, medium level – Semi-automatic tests – builds on A – waits for network-kit F-121 (scripted tests, not published)
+- **B** – strong model, medium level – Sharper diagnostic report and a guard for D-001 (a library release)
+  - F-019 – Keep the detailed readings from just before and after a problem in the report, so the start of a problem is still there at download.
+  - F-020 – A test that fails if the heading ever starts following the drifting gyro stream instead of the compass (the noxari report case).
+- **C** – strong model, medium level – Semi-automatic tests – builds on A – waits for network-kit F-121 (scripted tests, not published)
   - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 
-Waiting for the owner: D-005 with D-014 (field test outdoors); D-010 (licence) is the owner's choice.
-
-Not in a run yet (added 2026-12-06 from noxari): F-019 frozen windows and F-020 regression test, small and independent, can join any run; F-021 relative stand-in waits for the owner's phone test of noxari.
+Waiting for the owner: D-005 with D-014 (field test outdoors); D-010 (licence) is the owner's choice. F-021 (relative stream as a short stand-in) waits for the owner's phone test of noxari.
 
 Parked: D-016 (updates to the projects that use geo-kit), until a project uses geo-kit.
 
