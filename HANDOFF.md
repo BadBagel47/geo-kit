@@ -1,10 +1,10 @@
 # geo-kit – Handoff
 
-- **Rules version:** adapted to agent rules v1.9 (2026-11-15; no change needed: no lasting branch uses the `claude/` prefix, no auto-merge workflow since agents push to `main`).
+- **Rules version:** adapted to agent rules v1.14 (2026-12-06; web basics from WEB.md wait under Pending adaptation).
 - Inventory: 2026-11-11
 - **Publishing:** GitHub Pages from `main`, folder `/` (root `index.html` redirects to `demo/`): https://badbagel47.github.io/geo-kit/demo/. Every push to `main` publishes. Other projects use the library through a git tag (see [docs/INTEGRATION.md](docs/INTEGRATION.md)).
 - **Project language:** English (README, code, docs). The player-facing texts ship in English and Swedish; each game picks its language.
-- **Last updated:** 2026-11-15
+- **Last updated:** 2026-12-06
 
 ## Current state
 
@@ -15,6 +15,14 @@ Version 0.4.0 is built and tested automatically (32 unit tests, 11 browser check
 1. D-005 with D-014 (field test): the owner tests the test page on a phone outdoors in all three modes, including fast tilts and turns followed by aiming at a known landmark, and downloads a report afterwards or when something looks wrong. Read the report's `trace`, `transitions` and `relOffset` first (see docs/FINDINGS.md for what noxari's report showed).
 2. D-010 (licence): owner's choice.
 3. Whether geo-kit goes into blaster, wacka or noxari, or only into new projects, is decided later from how the work goes (decision 2026-11-15). D-016 is parked until a project uses geo-kit.
+4. Proposed run A (F-017, Playtest on the test page) waits for the owner's go; see docs/BACKLOG.md.
+
+## Pending adaptation
+
+Shown to the owner 2026-12-06, not yet approved:
+
+- **1 – Web basics (WEB.md in agent-rules)**
+  - 1.1 On the test page and in the library's ready-made screens: no blue tap highlight, a pressed state on buttons, the focus ring only for keyboard users, and an own arrow in the test page's dropdown menus. Changes the product, so it needs the owner's go-ahead.
 
 ## Decisions
 
@@ -59,6 +67,8 @@ These are the project rules (linked from AGENTS.md).
 - Package installs are blocked (no network for npm); the existing global TypeScript, Playwright and Chrome were used.
 - The published site (`badbagel47.github.io`) cannot be reached from the environment, so publishing could not be verified by the agent.
 - Some GitHub API paths (e.g. Pages build status) are refused through the proxy; repo, issue, PR and release reads work.
+- 2026-12-06: `BadBagel47/network-kit` is readable but not attached to the session, so its workflows (e.g. *Playtest reports*) cannot be started until it is added with write access.
+- 2026-12-06: deleting remote branches is refused in this environment. The session branch `ccr-5eda4121-0t0dto` is fully merged (the same commit as `main` on 2026-11-15) and was left in place.
 
 ## One-time actions
 
@@ -94,9 +104,8 @@ These are the project rules (linked from AGENTS.md).
 
 ## Latest entries
 
+- 2026-12-06 – Adapted to agent rules v1.14. Owner asked whether the agent can read the test values itself: proposed F-017 (network-kit's Playtest on the test page) and F-018 (scripted tests, waits for network-kit F-121). Documentation only.
 - 2026-11-15 – Owner's decision: geo-kit is developed separately; adoption in existing projects decided later. D-016 parked (no project uses geo-kit yet). Documentation only.
 - 2026-11-14 – Version 0.4.0: report keeps the start of a problem (F-012), relative stream recorded for diagnostics (F-013), gliding iPhone corrections (D-015). Adapted to agent rules v1.6 (no repo changes needed).
 - 2026-11-14 – Findings from noxari's direction report (bug B-001 there) written to docs/FINDINGS.md: the measurements support following the north-referenced stream (D-001) and show what the report needs to keep. Proposals F-012, F-013, D-014, D-015 added. Documentation only.
 - 2026-11-12 – Version 0.3.0: true north (F-006), privacy guidance in INTEGRATION.md (D-011), notes for blaster/wacka/noxari (D-007).
-- 2026-11-12 – Adapted to agent rules v1.2 (wording only, no repo changes needed).
-- 2026-11-12 – Automatic releases via GitHub Actions (adaptation 1.1).
