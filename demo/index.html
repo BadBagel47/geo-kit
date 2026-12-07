@@ -89,6 +89,7 @@
     <div class="buttons">
       <button type="button" id="calibrate">Calibrate screen</button>
       <button type="button" id="reset-align">Reset north alignment</button>
+      <button type="button" id="mark">Something looks wrong</button>
       <button type="button" id="report">Download report</button>
       <button type="button" id="restart">Stop</button>
     </div>
@@ -101,7 +102,8 @@
         <option>insecure</option><option>unsupported</option><option>desktop</option><option>no-gps</option><option>no-compass-device</option>
       </select>
     </label>
-    <p class="hint">The report contains sensor values and GPS accuracy, but never your coordinates. It keeps about one reading per second for the last ten minutes, so it also shows how a problem began.</p>
+    <p class="hint">The report contains sensor values and GPS accuracy, but never your coordinates. It keeps about one reading per second for the last ten minutes, so it also shows how a problem began. “Something looks wrong” keeps every reading from just before and after that moment in the report.</p>
+    <p class="hint">Play tests: open the tester link from network-kit's admin page on the phone, and a Playtest panel with the field tests appears here. Its reports reach geo-kit's developer without files.</p>
   </section>
 
   <section class="panel sim" id="sim-panel" hidden aria-labelledby="sim-title">

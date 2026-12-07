@@ -3,10 +3,12 @@
  * Framework-free. React projects can use `useSyncExternalStore(kit.subscribe, kit.getState)`.
  */
 import { HeadingController, needsMotionPermission } from './heading.js';
-import { SessionTrace } from './diagnostics.js';
+import { FrozenWindows, SessionTrace } from './diagnostics.js';
 import { LocationController } from './location.js';
 import { magneticDeclination } from './wmm.js';
-import { distanceMeters, normalizeDegrees } from './math.js';
+import { angleDelta, distanceMeters, normalizeDegrees } from './math.js';
+/** A single heading change at least this large freezes the dense readings around it (F-019). */
+const LARGE_STEP_DEGREES = 15;
 function detectDevice() {
     if (typeof navigator === 'undefined')
         return { ios: false, android: false, mobile: false, secure: false, motionNeedsTap: false };
@@ -38,6 +40,7 @@ export class GeoKit {
         this.logEnabled = options.diagnostics !== false;
         // The timer fires once a second; the lower limit leaves room for timer jitter.
         this.trace = this.logEnabled ? new SessionTrace(900) : null;
+        this.windows = this.logEnabled ? new FrozenWindows() : null;
         const record = this.logEnabled ? (entry) => this.record(entry) : undefined;
         const onChange = () => this.changed();
         const locOptions = typeof options.location === 'object' ? options.location : {};
@@ -83,11 +86,19 @@ export class GeoKit {
     /** Fixed correction in degrees on top of the automatic true-north correction (e.g. a known device offset). */
     setHeadingOffset(degrees) { this.head?.setOffset(degrees); }
     resetAlignment() { this.head?.resetAlignment(); }
+    /**
+     * Keep the detailed readings around this moment in the report (F-019), e.g. from a
+     * "something looks wrong" button. Notable moments (the compass going stale or missing, a
+     * bad pose, a sudden large heading change) are kept automatically.
+     */
+    markProblem(note) {
+        this.freeze(note ? `marked: ${String(note).slice(0, 80)}` : 'marked', true);
+    }
     /** Diagnostic report for bug hunting. Contains sensor values and GPS accuracy, never coordinates. */
     exportReport() {
         const s = this.state;
         return {
-            library: 'geo-kit', reportVersion: 2, createdAt: new Date().toISOString(),
+            library: 'geo-kit', reportVersion: 3, createdAt: new Date().toISOString(),
             sessionSeconds: Math.round((Date.now() - this.createdAt) / 1000),
             // The same clock as `t` in trace, transitions and samples (ms since the page loaded).
             now: typeof performance === 'undefined' ? null : Math.round(performance.now()),
@@ -99,6 +110,8 @@ export class GeoKit {
             diagnostics: this.getDiagnostics(),
             // About one row per second for the last ten minutes, and every state change.
             ...(this.trace ? this.trace.export() : {}),
+            // Dense readings frozen around notable moments: the first one and the newest ones.
+            ...(this.windows ? this.windows.export() : {}),
             // Every sensor reading for the last seconds.
             samples: [...this.log],
         };
@@ -159,9 +172,15 @@ export class GeoKit {
         });
     }
     record(entry) {
-        this.log.push({ t: Math.round(performance.now()), ...entry });
+        const now = performance.now();
+        const sample = { t: Math.round(now), ...entry };
+        this.log.push(sample);
         if (this.log.length > 800)
             this.log.splice(0, this.log.length - 800);
+        this.windows?.noteSample(sample, now);
+    }
+    freeze(reason, own = false) {
+        this.windows?.freeze(typeof performance === 'undefined' ? 0 : performance.now(), reason, this.log, own);
     }
     compute() {
         const location = this.loc ? this.loc.state : null;
@@ -201,6 +220,17 @@ export class GeoKit {
         trace.transition(now, 'aligned', before.compass?.aligned ?? null, after.compass?.aligned ?? null);
         trace.transition(now, 'direction', before.direction.source, after.direction.source);
         trace.transition(now, 'north', before.direction.north, after.direction.north);
+        // F-019: freeze the dense readings around notable moments.
+        const was = before.compass, is = after.compass;
+        if (is && was?.status !== is.status && ['pose', 'stale', 'missing', 'no-north'].includes(is.status))
+            this.freeze(`compass:${is.status}`);
+        if (is?.source && was?.source && was.source !== is.source)
+            this.freeze(`sensor:${is.source}`);
+        if (was && is && was.heading !== null && is.heading !== null && ['ok', 'pose'].includes(was.status) && ['ok', 'pose'].includes(is.status)) {
+            const step = Math.abs(angleDelta(was.heading, is.heading));
+            if (step >= LARGE_STEP_DEGREES)
+                this.freeze(`heading-step ${Math.round(step)}°`);
+        }
     }
     useTrueNorth() { return this.options.trueNorth !== false; }
     /** Recompute the declination for the first fix and after moving more than 5 km. */

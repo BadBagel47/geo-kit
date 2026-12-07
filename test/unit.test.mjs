@@ -1,7 +1,7 @@
 // Unit tests for the pure parts. Run with: npm test (builds first, then node --test).
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, fill } from '../dist/index.js';
+import { GeoKit, OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, FrozenWindows, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, fill } from '../dist/index.js';
 import { matrixFromEuler } from '../dist/math.js';
 import { magneticDeclination, decimalYear } from '../dist/wmm.js';
 
@@ -362,4 +362,105 @@ test('relative samples never change the reported heading (F-013)', () => {
   const after = t.pushEuler(euler(30, 90, 0), 20);
   assert.equal(after.heading, before.heading);
   assert.equal(after.pitch, before.pitch);
+});
+
+test('frozen windows: before and after readings, bursts share a window, first and newest kept (F-019)', () => {
+  const w = new FrozenWindows(3, 3, 2, 5000);
+  const recent = [1, 2, 3, 4, 5].map(t => ({ t }));
+  assert.equal(w.freeze(100, 'compass:stale', recent), true);
+  assert.equal(w.freeze(150, 'compass:pose', recent), false, 'a trigger while collecting joins the open window');
+  const own = new FrozenWindows();
+  own.freeze(0, 'a', recent);
+  assert.equal(own.freeze(10, 'marked', recent, true), true, 'a marked moment gets its own window');
+  w.noteSample({ t: 200 }, 200); w.noteSample({ t: 210 }, 210); w.noteSample({ t: 220 }, 220);
+  let { windows, windowTriggers } = w.export();
+  assert.equal(windowTriggers, 2);
+  assert.equal(windows.length, 1);
+  assert.deepEqual(windows[0].before.map(s => s.t), [3, 4, 5], 'only the last readings before');
+  assert.deepEqual(windows[0].after.map(s => s.t), [200, 210], 'after is capped');
+  assert.deepEqual(windows[0].also, [{ t: 150, reason: 'compass:pose' }]);
+  // A window stops collecting after afterMs even without readings (a silent compass).
+  w.freeze(10000, 'b', recent);
+  assert.equal(w.freeze(16000, 'c', recent), true, 'the silent window closed after 5 s');
+  w.freeze(30000, 'd', recent);
+  windows = w.export().windows;
+  assert.deepEqual(windows.map(x => x.reason), ['compass:stale', 'c', 'd'], 'the first and the newest are kept');
+});
+
+/**
+ * A minimal browser for GeoKit in Node: window and document as event targets, a controllable
+ * clock (performance.now and timers) and orientation events. Restore it when done.
+ */
+function fakeBrowser() {
+  let now = 1000;
+  const win = Object.assign(new EventTarget(), { isSecureContext: true, DeviceOrientationEvent: function DeviceOrientationEvent() {}, screen: { orientation: { angle: 0 } } });
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  const perf = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  globalThis.window = win; globalThis.document = doc;
+  Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  return {
+    absolute: (alpha, beta, gamma = 0) => win.dispatchEvent(Object.assign(new Event('deviceorientationabsolute'), { alpha, beta, gamma, absolute: true })),
+    relative: (alpha, beta, gamma = 0) => win.dispatchEvent(Object.assign(new Event('deviceorientation'), { alpha, beta, gamma, absolute: false })),
+    advance(ms) { now += ms; mock.timers.tick(ms); },
+    restore() { mock.timers.reset(); delete globalThis.window; delete globalThis.document; Object.defineProperty(globalThis, 'performance', perf); },
+  };
+}
+
+test('regression, noxari report case: a drifting relative stream never moves the heading (F-020, D-001)', () => {
+  const b = fakeBrowser();
+  try {
+    const kit = new GeoKit({ heading: 'aim', location: false });
+    kit.start();
+    // The compass is steady at 311°; the relative stream drifts 116° away from it over 30 s
+    // (noxari's report: offset 166° -> 282°). 20 readings a second from each stream.
+    let previous = null, largest = 0, firstOffset = null, lastOffset = null;
+    const statuses = new Set();
+    for (let t = 0; t <= 30000; t += 50) {
+      const drift = Math.min(116, t / 100);
+      b.relative(49 + 166 + drift, 80);
+      b.absolute(49, 80);
+      b.advance(50);
+      const s = kit.getState();
+      statuses.add(s.compass.status);
+      if (previous !== null) largest = Math.max(largest, Math.abs(angleDelta(previous, s.direction.heading)));
+      previous = s.direction.heading;
+      const offset = kit.getDiagnostics().offset;
+      if (offset !== null) { firstOffset ??= offset; lastOffset = offset; }
+    }
+    assert.ok(largest < 0.5, `largest step between readings was ${largest}°`);
+    close(previous, 311, 0.5, 'still the compass heading');
+    assert.deepEqual([...statuses], ['ok'], 'no change of status');
+    // The relative stream really was read (for diagnostics), and it drifted.
+    close(Math.abs(angleDelta(firstOffset, lastOffset)), 116, 2, 'recorded drift');
+    kit.destroy();
+  } finally { b.restore(); }
+});
+
+test('report: frozen windows around a silent compass, a large step and a marked moment (F-019)', () => {
+  const b = fakeBrowser();
+  try {
+    const kit = new GeoKit({ heading: 'aim', location: false });
+    kit.start();
+    for (let i = 0; i < 100; i++) { b.absolute(49, 80); b.advance(50); }
+    // The compass falls silent for 4 s: stale after 3 s.
+    b.advance(4000);
+    assert.equal(kit.getState().compass.status, 'stale');
+    for (let i = 0; i < 150; i++) { b.absolute(49, 80); b.advance(50); }
+    // A sudden 90° change of the compass reading.
+    for (let i = 0; i < 150; i++) { b.absolute(139, 80); b.advance(50); }
+    kit.markProblem('needle looked wrong');
+    for (let i = 0; i < 20; i++) { b.absolute(139, 80); b.advance(50); }
+    const report = kit.exportReport();
+    assert.equal(report.reportVersion, 3);
+    assert.deepEqual(report.windows.map(w => w.reason.replace(/\d+°/, 'N°')), ['compass:stale', 'heading-step N°', 'marked: needle looked wrong']);
+    const [stale, step, marked] = report.windows;
+    assert.equal(stale.before.length, 100, 'the readings before the compass went silent');
+    assert.equal(stale.after.length, 100, 'and the ones after it came back');
+    assert.ok(stale.before.every(s => s.t <= stale.t) && stale.after.every(s => s.t >= stale.t));
+    assert.deepEqual([step.before.length, step.after.length], [200, 100]);
+    assert.equal(marked.after.length, 20, 'still collecting');
+    assert.ok(report.windowTriggers >= 3);
+    kit.destroy();
+  } finally { b.restore(); }
 });

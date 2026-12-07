@@ -4,18 +4,18 @@
 - Inventory: 2026-11-11
 - **Publishing:** GitHub Pages from `main`, folder `/` (root `index.html` redirects to `demo/`): https://badbagel47.github.io/geo-kit/demo/. Every push to `main` publishes. Other projects use the library through a git tag (see [docs/INTEGRATION.md](docs/INTEGRATION.md)).
 - **Project language:** English (README, code, docs). The player-facing texts ship in English and Swedish; each game picks its language.
-- **Last updated:** 2026-12-06
+- **Last updated:** 2026-12-07
 
 ## Current state
 
-Version 0.4.0 is built and tested automatically (32 unit tests, 11 browser checks with simulated sensors). 0.4.0 made the diagnostic report keep the start of a problem (F-012), records the relative orientation stream for diagnostics only (F-013) and lets large iPhone offset corrections glide (D-015). Releases are created automatically by `.github/workflows/release.yml`. The owner's first phone test found the test page dial spinning across north (B-009, fixed). The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling is untested on a device.
+Version 0.5.0 is built and tested automatically (35 unit tests, 13 browser checks with simulated sensors). 0.5.0 keeps the detailed readings around notable moments in the diagnostic report (F-019, with `kit.markProblem()`), adds a regression test that the heading never follows the drifting gyro stream (F-020), and puts network-kit's Playtest on the test page (F-017): with a tester link the owner gets a Swedish test list for the field test, and each report carries a summary measured on the phone. Releases are created automatically by `.github/workflows/release.yml`. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling and Playtest on a real phone are untested.
 
 ## Next steps
 
-1. D-005 with D-014 (field test): the owner tests the test page on a phone outdoors in all three modes, including fast tilts and turns followed by aiming at a known landmark, and downloads a report afterwards or when something looks wrong. Read the report's `trace`, `transitions` and `relOffset` first (see docs/FINDINGS.md for what noxari's report showed).
+1. D-005 with D-014 (field test): the owner opens a tester link for the test page (see One-time actions) and runs the Playtest list GK-1 to GK-7 outdoors. The agent then reads the reports with network-kit's workflow *Playtest reports* (`game: geo-kit`, `what: both`; network-kit's docs/INTEGRATION.md section 11), which needs `BadBagel47/network-kit` added to the session with write access. Read the summary first (`measured`, `settles`, `changes`, `frozenWindows`), then the recorded rows.
 2. D-010 (licence): owner's choice.
 3. Whether geo-kit goes into blaster, wacka or noxari, or only into new projects, is decided later from how the work goes (decision 2026-11-15). D-016 is parked until a project uses geo-kit.
-4. Proposed run A (F-017, Playtest on the test page) waits for the owner's go; see docs/BACKLOG.md.
+4. F-018 (scripted tests) waits for network-kit 0.23.0 on its `main`; then update the copy in `demo/vendor/network-kit` (Way of working). F-021 waits for the owner's phone test of noxari.
 
 ## Pending adaptation
 
@@ -28,6 +28,8 @@ Shown to the owner 2026-12-06, not yet approved:
 
 - **geo-kit is developed separately (2026-11-15):** owner's decision. geo-kit keeps being developed on its own. Whether it goes into one or more existing projects (blaster, wacka, noxari) or is only used in new ones is decided later, based on how the work goes. Checked the same day: no project uses geo-kit yet, and every general GPS/compass fix made in the three games after 2026-11-11 already exists in geo-kit (blaster's 20 s GPS outage rule, wacka B-036 = geo-kit B-009, noxari B-001 findings in docs/FINDINGS.md). D-016 is parked until a project uses geo-kit.
 - **Updates to projects (2026-11-15, D-016):** approved by the owner. Bug-fix releases reach the projects that use geo-kit as automatic update proposals, taken in only when the project's tests pass; fixes are always made in geo-kit first. Same model as network-kit D-009.
+
+- **Playtest on the test page (2026-12-07, F-017, owner's "rek"):** the test list is in Swedish, like network-kit's panel. The test page stays on badbagel47.github.io; network-kit recommends an own address because every page on that origin shares one tester link (network-kit D-168). Move it (e.g. to a trythis.one subdomain via trythis-infra, after the owner's yes) if tester links start replacing each other.
 
 - 2026-11-11 – The owner wants one shared module for new projects. Existing games (blaster, wacka, noxari) are **not** switched over to geo-kit; they get targeted fixes and improvement notes instead, because a full replacement risks new bugs.
 - 2026-11-11 – Up/down (pitch) from noxari is included as an option for aim mode.
@@ -60,6 +62,8 @@ These are the project rules (linked from AGENTS.md).
 - Player-facing texts live in `src/texts.ts` (English and Swedish). Keep both languages complete; a unit test checks that.
 - Anything on screen that rotates with a heading uses `continuousAngle()` (B-009).
 - No runtime dependencies.
+- `demo/vendor/network-kit` is a client-only copy of network-kit (test page only, never the library). Never edit it: fix network-kit first. Update it from a network-kit checkout at the wanted tag with `node scripts/vendor.mjs <geo-kit>/demo/vendor/network-kit --client-only`, then run the browser test. The test page's Playtest code is `demo/playtest.js` (test list, report summary, recorded rows) and `demo/field-stats.js` (measurements); never coordinates.
+- `npm run test:browser` needs the `playwright` package: where installs are blocked, link the global one (`ln -s "$(npm root -g)/playwright" node_modules/playwright`).
 
 ## Environment limitations (2026-11-12, Claude Code on the web)
 
@@ -68,11 +72,14 @@ These are the project rules (linked from AGENTS.md).
 - The published site (`badbagel47.github.io`) cannot be reached from the environment, so publishing could not be verified by the agent.
 - Some GitHub API paths (e.g. Pages build status) are refused through the proxy; repo, issue, PR and release reads work.
 - 2026-12-06: `BadBagel47/network-kit` is readable but not attached to the session, so its workflows (e.g. *Playtest reports*) cannot be started until it is added with write access.
+- 2026-12-07: `BadBagel47/network-kit` can be read by cloning (public), but its workflows cannot be started from a geo-kit session unless it is added with write access.
 - 2026-12-06: deleting remote branches is refused in this environment. The session branch `ccr-5eda4121-0t0dto` is fully merged (the same commit as `main` on 2026-11-15) and was left in place.
 
 ## One-time actions
 
 - Done 2026-11-12: GitHub Pages enabled (owner).
+- Pending 2026-12-07 (owner): a tester link for the test page. On network-kit's admin page (https://nk-admin.trythis.one, from Sweden), *Länkar och meddelanden → Testarlänkar*: game `geo-kit`, page `https://badbagel47.github.io/geo-kit/demo/`. Open the link on the phone once; it is kept there. From network-kit 0.23.0 the agent can make links itself (workflow *Playtest link*).
+- Pending 2026-12-07 (owner): add `BadBagel47/network-kit` with write access to the geo-kit session that reads the Playtest reports, so the agent can start network-kit's workflow *Playtest reports*.
 - Done 2026-11-12: automatic releases (`.github/workflows/release.yml`), approved by the owner as adaptation item 1.1.
 
 ## Documentation map
@@ -100,13 +107,14 @@ These are the project rules (linked from AGENTS.md).
 | `src/texts.ts` | All player-facing text, English and Swedish. |
 | `src/ui.ts` | Ready-made themable screens, CSS and theme presets. |
 | `demo/` | Test page. |
+| `demo/playtest.js`, `demo/field-stats.js` | Playtest on the test page: test list, summary measured on the phone, recorded rows (F-017). |
+| `demo/vendor/network-kit/` | Client-only copy of network-kit (never edit). |
 | `test/` | Unit tests and browser test. |
 
 ## Latest entries
 
+- 2026-12-07 – Version 0.5.0: Playtest on the test page with a Swedish field-test list and a phone-measured summary (F-017), frozen windows and `markProblem()` in the report (F-019), regression test for the noxari report case (F-020). network-kit answered geo-kit's questions in its D-168.
 - 2026-12-06 – Proposals from noxari after its switch to following the compass stream: F-019 (frozen windows in the report), F-020 (regression test for the report case), F-021 (relative stream as a short stand-in, waits for the owner's phone test of noxari). Documentation only.
 - 2026-12-06 – Adapted to agent rules v1.14. Owner asked whether the agent can read the test values itself: proposed F-017 (network-kit's Playtest on the test page) and F-018 (scripted tests, waits for network-kit F-121). Documentation only.
 - 2026-11-15 – Owner's decision: geo-kit is developed separately; adoption in existing projects decided later. D-016 parked (no project uses geo-kit yet). Documentation only.
 - 2026-11-14 – Version 0.4.0: report keeps the start of a problem (F-012), relative stream recorded for diagnostics (F-013), gliding iPhone corrections (D-015). Adapted to agent rules v1.6 (no repo changes needed).
-- 2026-11-14 – Findings from noxari's direction report (bug B-001 there) written to docs/FINDINGS.md: the measurements support following the north-referenced stream (D-001) and show what the report needs to keep. Proposals F-012, F-013, D-014, D-015 added. Documentation only.
-- 2026-11-12 – Version 0.3.0: true north (F-006), privacy guidance in INTEGRATION.md (D-011), notes for blaster/wacka/noxari (D-007).

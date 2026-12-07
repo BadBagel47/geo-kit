@@ -73,3 +73,52 @@ export declare class StreamComparison {
     get(): StreamDifference;
     private pointing;
 }
+export type DenseSample = Record<string, unknown>;
+export type FrozenWindow = {
+    /** When the window was frozen, on the same clock as `t` in trace, transitions and samples. */
+    t: number;
+    /** What froze it, e.g. "compass:stale", "heading-step 23°" or "marked". */
+    reason: string;
+    /** Further triggers that came while this window was still collecting its "after" readings. */
+    also: {
+        t: number;
+        reason: string;
+    }[];
+    /** The dense readings just before the trigger, oldest first. */
+    before: DenseSample[];
+    /** The dense readings that followed it. */
+    after: DenseSample[];
+};
+/**
+ * Frozen windows around notable moments (F-019). The dense sample list is rolling (some
+ * 15–25 s at phone sensor rates), so the readings around the start of a problem are usually
+ * gone when the report is downloaded. A trigger copies the readings just before it and keeps
+ * the ones that follow, in a bounded list: the first window (how the problem began) and the
+ * newest ones. Triggers that come while the newest window is still collecting are noted in it
+ * instead of opening another, so a burst of changes uses one window. Pure: time is passed in.
+ */
+export declare class FrozenWindows {
+    private readonly maxWindows;
+    private readonly beforeCount;
+    private readonly afterCount;
+    /** A window stops collecting after this long even if readings stopped coming (e.g. a silent compass). */
+    private readonly afterMs;
+    private readonly maxAlso;
+    private windows;
+    private triggers;
+    constructor(maxWindows?: number, beforeCount?: number, afterCount?: number, 
+    /** A window stops collecting after this long even if readings stopped coming (e.g. a silent compass). */
+    afterMs?: number, maxAlso?: number);
+    /** Call with every dense sample, after it was added to the rolling list. */
+    noteSample(sample: DenseSample, now: number): void;
+    /**
+     * Freeze the readings before `now`. Returns true when a new window was opened. `own` opens a
+     * window even while the newest one is collecting (a moment the player marked on purpose).
+     */
+    freeze(now: number, reason: string, recent: readonly DenseSample[], own?: boolean): boolean;
+    export(): {
+        windows: FrozenWindow[];
+        windowTriggers: number;
+    };
+    private collecting;
+}

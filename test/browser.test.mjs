@@ -190,7 +190,7 @@ try {
     assert.match(await value(page, 'Heading'), /^0°/);
     assert.equal(await value(page, 'Stream offset'), '93°');
     const report = await page.evaluate(() => window.geoKit.exportReport());
-    assert.equal(report.reportVersion, 2);
+    assert.equal(report.reportVersion, 3);
     assert.equal(report.diagnostics.offset, 93);
     assert.ok(report.transitions.some(t => t.what === 'compass' && t.to === 'ok'), 'compass start is in the transitions');
     assert.ok(report.transitions.some(t => t.what === 'location' && t.to === 'ok'), 'GPS start is in the transitions');
@@ -200,6 +200,81 @@ try {
     const text = JSON.stringify(report);
     assert.ok(!text.includes('59.85') && !text.includes('17.63'), 'no coordinates in the report');
     await page.context().close();
+  });
+
+  await check('Playtest: nothing is loaded or asked without a tester link (F-017)', async () => {
+    const page = await open('mode=map&sim=1');
+    const asked = [];
+    page.on('request', r => { if (r.url().includes('nk-admin') || r.url().includes('/playtest.js') && r.url().includes('vendor')) asked.push(r.url()); });
+    await page.reload();
+    await page.getByRole('button', { name: 'Allow and start' }).click();
+    await page.waitForFunction(() => window.geoKitPlaytest === null);
+    assert.deepEqual(asked, [], 'no request to the admin page and no panel code');
+    await page.context().close();
+  });
+
+  await check('Playtest: panel above the screens, summary and recorded rows without coordinates (F-017, F-019)', async () => {
+    const context = await browser.newContext(phone);
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(`playtest: ${e.message}`));
+    const sent = { reports: [], batches: [] };
+    await context.route('https://nk-admin.trythis.one/**', async route => {
+      const url = route.request().url();
+      const body = route.request().postData() ?? '';
+      const reply = json => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(json) });
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' } });
+      if (url.endsWith('/playtest/v1/check')) return reply({ game: 'geo-kit', label: 'Testare', expires: Date.now() + 3600e3 });
+      if (url.endsWith('/playtest/v1/report')) { sent.reports.push(body); return reply({ id: 'r1' }); }
+      if (url.endsWith('/playtest/v1/record')) { sent.batches.push(body); return reply({ ok: true }); }
+      return reply({});
+    });
+    await page.goto(base + '?mode=aim&sim=1&lang=sv#nk-tester=pt_test');
+    await page.locator('.nkp').first().waitFor();
+    // The intro screen shows; the panel must still be on top of it.
+    await page.getByRole('heading', { name: 'Innan du börjar' }).waitFor();
+    const onTop = await page.evaluate(() => {
+      const panel = document.querySelector('.nkp');
+      const r = panel.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(20, r.height / 2));
+      return panel.contains(hit) || panel.shadowRoot?.contains(hit) || hit === panel || hit?.closest?.('.nkp') !== null;
+    });
+    assert.ok(onTop, 'the Playtest panel lies above geo-kit\'s screens');
+    await page.screenshot({ path: join(shots, 'playtest-intro.png') });
+    // On a phone the open panel covers the middle of the page; the tester folds it.
+    await page.waitForFunction(() => window.geoKitPlaytest);
+    await page.evaluate(() => window.geoKitPlaytest.panel.fold(true));
+    await page.getByRole('button', { name: 'Tillåt och starta' }).click();
+    await slider(page, 'beta', 90);
+    await page.waitForFunction(() => window.geoKit.getState().compass?.status === 'ok' && window.geoKitPlaytest);
+    // A fast turn, then still: the page measures how long the heading takes to settle.
+    for (const alpha of [0, 40, 80, 120, 160, 120]) { await slider(page, 'alpha', alpha); await page.waitForTimeout(120); }
+    await page.waitForTimeout(3500);
+    await page.getByRole('button', { name: 'Something looks wrong' }).click();
+    await page.waitForTimeout(500);
+    await page.evaluate(async () => {
+      const { panel, recorder } = window.geoKitPlaytest;
+      panel.open('GK-4');
+      panel.run.answers = ['2', '5'];
+      await panel.finish('partly');
+      await recorder.flush();
+    });
+    assert.equal(sent.reports.length, 1, 'one report sent');
+    const report = JSON.parse(sent.reports[0]).report;
+    assert.equal(report.testId, 'GK-4');
+    const game = report.context.game;
+    assert.equal(game.geoKit.mode, 'aim');
+    assert.equal(game.now.compass, 'ok');
+    assert.ok(game.measured.headingUpdates > 0 && game.measured.largestStepDeg > 0, 'heading changes measured');
+    assert.ok(game.measured.settledCount >= 1 && game.settles.length >= 1, `settling measured: ${JSON.stringify(game.settles)}`);
+    assert.ok(game.changes.some(c => c.includes('compass')), 'state changes listed');
+    assert.ok(game.frozenWindows.some(w => w.includes('marked')), `frozen windows listed: ${JSON.stringify(game.frozenWindows)}`);
+    assert.ok(JSON.stringify(game).length < 8000, 'the summary is small');
+    const rows = sent.batches.flatMap(b => JSON.parse(b).events).filter(e => e.k === 'row');
+    assert.ok(rows.length >= 3, 'the session outline is recorded, about a row a second');
+    assert.ok(sent.batches.flatMap(b => JSON.parse(b).events).some(e => e.k === 'mark'), 'the marked moment is recorded');
+    const everything = sent.reports.join('') + sent.batches.join('');
+    assert.ok(!everything.includes('59.85') && !everything.includes('17.63'), 'no coordinates sent');
+    await context.close();
   });
 
   await check('desktop visitors are asked to use a phone', async () => {

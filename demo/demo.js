@@ -1,5 +1,6 @@
 // geo-kit test page. Plain JavaScript on top of the built library in ../dist.
 import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, VERSION } from '../dist/index.js';
+import { startGeoKitPlaytest } from './playtest.js';
 
 const params = new URLSearchParams(location.search);
 const setup = {
@@ -77,13 +78,18 @@ const heading = setup.mode === 'none' ? false : setup.mode === 'map' ? 'map' : '
 const kit = new GeoKit({ heading, pitch: setup.mode === 'aim-pitch', trueNorth: setup.north === 'true' });
 const ui = mountGeoKitUI(kit, {
   lang: setup.lang,
-  theme: themes[setup.theme] ?? {},
+  // Below network-kit's Playtest panel, so the panel stays usable while a screen shows.
+  theme: { ...(themes[setup.theme] ?? {}), z: '2147481000' },
   requireCompass: setup.require,
   noGps: setup.nogps,
   texts: { app: setup.lang === 'sv' ? 'Testsidan' : 'This test page' },
 });
 document.body.dataset.theme = setup.theme;
 window.geoKit = kit; // handy for debugging in the console
+
+// ---------- Playtest (F-017): only with a tester link from network-kit's admin page ----------
+let playtest = null;
+startGeoKitPlaytest({ kit, setup, version: VERSION }).then(p => { playtest = p; window.geoKitPlaytest = p; }, () => {});
 
 // ---------- Target test ----------
 const TARGET_KEY = 'geo-kit-demo-target';
@@ -112,6 +118,13 @@ document.getElementById('target-clear').onclick = () => setTarget(null);
 document.getElementById('calibrate').onclick = () => ui.showCalibration();
 document.getElementById('reset-align').onclick = () => kit.resetAlignment();
 document.getElementById('report').onclick = () => kit.downloadReport();
+document.getElementById('mark').onclick = event => {
+  kit.markProblem('test page button');
+  playtest?.mark('test page button');
+  const button = event.currentTarget;
+  button.textContent = 'Marked';
+  setTimeout(() => { button.textContent = 'Something looks wrong'; }, 2000);
+};
 const restart = document.getElementById('restart');
 restart.onclick = () => {
   if (kit.getState().started) { kit.stop(); restart.textContent = 'Start'; }

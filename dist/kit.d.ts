@@ -75,6 +75,7 @@ export declare class GeoKit {
     private declination;
     private declinationAt;
     private readonly trace;
+    private readonly windows;
     private traceTimer;
     constructor(options?: GeoKitOptions);
     /** Current state. Same object until something changes (safe for useSyncExternalStore). */
@@ -101,6 +102,12 @@ export declare class GeoKit {
     /** Fixed correction in degrees on top of the automatic true-north correction (e.g. a known device offset). */
     setHeadingOffset(degrees: number): void;
     resetAlignment(): void;
+    /**
+     * Keep the detailed readings around this moment in the report (F-019), e.g. from a
+     * "something looks wrong" button. Notable moments (the compass going stale or missing, a
+     * bad pose, a sudden large heading change) are kept automatically.
+     */
+    markProblem(note?: string): void;
     /** Diagnostic report for bug hunting. Contains sensor values and GPS accuracy, never coordinates. */
     exportReport(): Record<string, unknown>;
     /** Report as a downloadable JSON file (call from a tap). */
@@ -111,6 +118,7 @@ export declare class GeoKit {
     /** One row of the sparse session trace. No coordinates. */
     private sampleTrace;
     private record;
+    private freeze;
     private compute;
     /** Feed the session trace: heading changes and state transitions. */
     private noteChange;
