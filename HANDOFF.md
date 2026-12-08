@@ -31,6 +31,8 @@ Shown to the owner 2026-12-06, not yet approved:
 
 - **Playtest on the test page (2026-12-07, F-017, owner's "rek"):** the test list is in Swedish, like network-kit's panel. The test page stays on badbagel47.github.io; network-kit recommends an own address because every page on that origin shares one tester link (network-kit D-168). Move it (e.g. to a trythis.one subdomain via trythis-infra, after the owner's yes) if tester links start replacing each other.
 
+- **gc-pocket-brain as the first user (2026-12-08, owner's "rek"):** D-016 is brought back from Parked. F-022: Android shows an estimated accuracy cone, marked as estimated and never narrower than about 10°, checked in the field test before games rely on it.
+
 - 2026-11-11 – The owner wants one shared module for new projects. Existing games (blaster, wacka, noxari) are **not** switched over to geo-kit; they get targeted fixes and improvement notes instead, because a full replacement risks new bugs.
 - 2026-11-11 – Up/down (pitch) from noxari is included as an option for aim mode.
 - 2026-11-12 – Devices without GPS or compass are a **project choice** (`noGps: 'warn' | 'block' | 'allow'`). The agent that adds geo-kit to a project asks the owner with a recommendation for that project (docs/INTEGRATION.md section 1).
