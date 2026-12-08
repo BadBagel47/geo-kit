@@ -172,6 +172,19 @@ try {
     await page.context().close();
   });
 
+  await check('accuracy cone: estimated on Android, wider when the compass wavers (F-022)', async () => {
+    const page = await open('mode=map&sim=1');
+    await page.getByRole('button', { name: 'Allow and start' }).click();
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Heading accuracy"]')?.textContent === '±10° (estimated)');
+    assert.equal(await page.locator('#cone').getAttribute('data-half'), '10');
+    await slider(page, 'noise', 30);
+    await page.waitForFunction(() => parseInt(document.querySelector('#cone')?.dataset.half ?? '0', 10) >= 18, null, { timeout: 8000 });
+    await page.locator('.live').screenshot({ path: join(shots, 'accuracy-cone.png') });
+    await slider(page, 'noise', 0);
+    await page.waitForFunction(() => document.querySelector('#cone')?.dataset.half === '10', null, { timeout: 20000 });
+    await page.context().close();
+  });
+
   await check('report: session trace, stream offset for diagnostics only, no coordinates', async () => {
     const page = await open('mode=aim-pitch&sim=1&north=magnetic');
     await page.getByRole('button', { name: 'Allow and start' }).click();
@@ -265,6 +278,7 @@ try {
     assert.equal(game.geoKit.mode, 'aim');
     assert.equal(game.now.compass, 'ok');
     assert.ok(game.measured.headingUpdates > 0 && game.measured.largestStepDeg > 0, 'heading changes measured');
+    assert.equal(game.now.accuracySource, 'estimated', 'the cone is in the summary');
     assert.ok(game.measured.settledCount >= 1 && game.settles.length >= 1, `settling measured: ${JSON.stringify(game.settles)}`);
     assert.ok(game.changes.some(c => c.includes('compass')), 'state changes listed');
     assert.ok(game.frozenWindows.some(w => w.includes('marked')), `frozen windows listed: ${JSON.stringify(game.frozenWindows)}`);

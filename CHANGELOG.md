@@ -1,0 +1,48 @@
+# Changelog
+
+What changed in each geo-kit release, and who it affects (D-016). Each release says what kind it is:
+
+- **Bug fix** (0.6.0 → 0.6.1): safe to take; nothing changes for the project. Projects with an update proposal workflow get it automatically.
+- **New feature** (0.5 → 0.6): the project's code keeps working; new options or values can be used.
+- **Breaking change**: the project must adapt; the entry has a short guide.
+
+The release workflow uses the section of a version as its release note, so write it before raising the version.
+
+## v0.6.0 – 2026-12-08
+
+New feature (old code keeps working).
+
+- Heading accuracy for an accuracy cone (F-022): `direction.accuracy` (± degrees) with `direction.accuracySource` (`'reported'` on iPhone, `'estimated'` on Android, from how much the heading wavers), and `accuracyCone(direction)` for drawing it. The estimate is never narrower than 10°. Shown as a cone on the test page.
+- Projects that must not load code from a CDN can take a copy with `scripts/vendor.mjs`, and get bug-fix updates as proposals with `templates/update-geo-kit.yml` (D-016, docs/INTEGRATION.md section 3).
+
+## v0.5.0 – 2026-12-07
+
+New feature (old code keeps working).
+
+- The diagnostic report keeps the dense readings around notable moments (report version 3, `windows`), and `kit.markProblem(note)` keeps one for a moment the player marks (F-019).
+- A regression test guards that the heading never follows the drifting gyro stream (F-020).
+- The test page has network-kit's Playtest panel with the field test list (F-017); test page only.
+
+## v0.4.0 – 2026-11-14
+
+New feature (old code keeps working).
+
+- The report keeps a sparse trace of the whole session and every state change (F-012), and the difference between the phone's two orientation streams, for diagnostics only (F-013).
+- Large iPhone offset corrections glide instead of stepping (D-015).
+
+## v0.3.0 – 2026-11-12
+
+New feature (old code keeps working).
+
+- Headings are relative to true north by default, with the World Magnetic Model WMM2025 (F-006); `trueNorth: false` keeps magnetic north.
+
+## v0.2.0 – 2026-11-12
+
+New feature (old code keeps working).
+
+- Devices without GPS or compass: `noGps: 'warn' | 'block' | 'allow'` and their own texts (F-008).
+- `continuousAngle()` for anything on screen that rotates with a heading (B-009).
+
+## v0.1.0 – 2026-11-11
+
+First version: GPS flow, compass with fallbacks, `map`/`aim` modes with optional pitch, ready-made screens in English and Swedish, zone monitor, diagnostic report (F-002, F-003, F-004). Not released as a tag.

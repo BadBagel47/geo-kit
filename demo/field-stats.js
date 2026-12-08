@@ -28,6 +28,7 @@ export class FieldStats {
     // Stream offset (F-013): its spread while the phone is used says how far the two streams drift.
     this.offsetFirst = null; this.offsetNow = null; this.offsetMin = null; this.offsetMax = null;
     this.gps = { now: null, min: null, max: null };
+    this.accuracy = { min: null, max: null };
     this.statusMs = {};
     this.lastStatus = null;
     this.changes = [];
@@ -54,6 +55,11 @@ export class FieldStats {
       this.offsetNow = offset;
       this.offsetMin = this.offsetMin === null ? d : Math.min(this.offsetMin, d);
       this.offsetMax = this.offsetMax === null ? d : Math.max(this.offsetMax, d);
+    }
+    const cone = state.direction.accuracy;
+    if (cone !== null && cone !== undefined && status === 'ok') {
+      this.accuracy.min = this.accuracy.min === null ? cone : Math.min(this.accuracy.min, cone);
+      this.accuracy.max = this.accuracy.max === null ? cone : Math.max(this.accuracy.max, cone);
     }
     const accuracy = state.location?.fix?.accuracy ?? null;
     if (accuracy !== null) {
@@ -123,6 +129,7 @@ export class FieldStats {
         largestCreepDeg: this.settles.length ? Math.max(...this.settles.map(x => round(Math.abs(x.creep)))) : null,
         streamOffsetNow: this.offsetNow,
         streamOffsetSpreadDeg: this.offsetMin === null ? null : round(this.offsetMax - this.offsetMin),
+        headingAccuracyBest: this.accuracy.min, headingAccuracyWorst: this.accuracy.max,
         gpsAccuracyNow: this.gps.now, gpsAccuracyBest: this.gps.min, gpsAccuracyWorst: this.gps.max,
       },
       compassSeconds: seconds,

@@ -1,5 +1,5 @@
 // geo-kit test page. Plain JavaScript on top of the built library in ../dist.
-import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, VERSION } from '../dist/index.js';
+import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, accuracyCone, VERSION } from '../dist/index.js';
 import { startGeoKitPlaytest } from './playtest.js';
 
 const params = new URLSearchParams(location.search);
@@ -26,7 +26,7 @@ form.addEventListener('change', () => {
 });
 
 // ---------- Optional simulated sensors (desktop testing and automated tests) ----------
-const sim = { alpha: 0, beta: 20, gamma: 0, relOffset: 50, accuracy: 6, north: 0, denyGps: false, compassOn: true };
+const sim = { alpha: 0, beta: 20, gamma: 0, relOffset: 50, noise: 0, accuracy: 6, north: 0, denyGps: false, compassOn: true };
 const HOME = { lat: 59.8586, lon: 17.6389 };
 window.geoKitSim = sim; // used by the automated browser test
 if (setup.sim) installSimulation();
@@ -60,8 +60,10 @@ function installSimulation() {
   setInterval(() => {
     if (!sim.compassOn) return;
     let event;
-    try { event = new DeviceOrientationEvent('deviceorientationabsolute', { alpha: sim.alpha, beta: sim.beta, gamma: sim.gamma, absolute: true }); }
-    catch { event = Object.assign(new Event('deviceorientationabsolute'), { alpha: sim.alpha, beta: sim.beta, gamma: sim.gamma, absolute: true }); }
+    // A wavering compass (F-022): the noise slider adds up to ± that many degrees.
+    const alpha = (sim.alpha + sim.noise * (Math.random() * 2 - 1) + 360) % 360;
+    try { event = new DeviceOrientationEvent('deviceorientationabsolute', { alpha, beta: sim.beta, gamma: sim.gamma, absolute: true }); }
+    catch { event = Object.assign(new Event('deviceorientationabsolute'), { alpha, beta: sim.beta, gamma: sim.gamma, absolute: true }); }
     window.dispatchEvent(event);
     // Phones also send a relative stream with an arbitrary zero. geo-kit records it for
     // diagnostics only; it must never change the heading.
@@ -134,6 +136,7 @@ document.getElementById('preview').onchange = event => ui.show(event.target.valu
 
 // ---------- Live view ----------
 const rose = document.getElementById('rose');
+const coneEl = document.getElementById('cone');
 const arrow = document.getElementById('target-arrow');
 const pitchBox = document.getElementById('pitch-box');
 const pitchMark = document.getElementById('pitch-mark');
@@ -149,6 +152,10 @@ function render() {
   roseAngle = continuousAngle(roseAngle, -(h ?? 0));
   rose.style.transform = `rotate(${roseAngle}deg)`;
   rose.dataset.angle = String(roseAngle);
+  // The needle always points up, so the cone stays centred on it.
+  const cone = accuracyCone(s.direction);
+  coneEl.hidden = cone === null;
+  if (cone) { coneEl.style.setProperty('--half', `${cone.halfAngle}deg`); coneEl.dataset.half = String(cone.halfAngle); }
   const fix = s.location?.fix ?? null;
   let distance = null, rel = null;
   if (target && fix) {
@@ -167,7 +174,7 @@ function render() {
     ['Heading', fmt(h) + (s.direction.source ? ` (${s.direction.source})` : '')],
   ];
   if (s.pitchEnabled) rows.push(['Up/down', fmt(s.direction.pitch)]);
-  if (s.compass?.accuracy != null) rows.push(['Compass accuracy', fmt(s.compass.accuracy)]);
+  if (s.direction.accuracy !== null) rows.push(['Heading accuracy', `±${s.direction.accuracy}° (${s.direction.accuracySource})`]);
   if (s.direction.north) rows.push(['North', s.direction.north === 'true' && s.direction.declination !== null
     ? `true (declination ${s.direction.declination >= 0 ? '+' : ''}${s.direction.declination}°)` : s.direction.north]);
   if (s.compass?.aligned) rows.push(['Alignment', 'manual']);

@@ -28,6 +28,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .rose .s { bottom: 6px; left: 50%; transform: translateX(-50%); }
 .rose .e { right: 9px; top: 50%; transform: translateY(-50%); }
 .rose .w { left: 9px; top: 50%; transform: translateY(-50%); }
+.cone { position: absolute; inset: 0; border-radius: 50%; --half: 0deg;
+  background: conic-gradient(from calc(-1 * var(--half)), color-mix(in srgb, var(--accent) 28%, transparent) 0 calc(2 * var(--half)), transparent 0); }
 .needle { position: absolute; left: 50%; top: 18px; width: 0; height: 0; margin-left: -10px; border: 10px solid transparent; border-bottom: 74px solid var(--text); border-top: 0; }
 .target { position: absolute; inset: 30px; transition: transform .12s linear; }
 .target::before { content: ""; position: absolute; left: 50%; top: 0; margin-left: -8px; border: 8px solid transparent; border-bottom: 22px solid var(--accent); border-top: 0; }

@@ -7,6 +7,7 @@ import { FrozenWindows, SessionTrace } from './diagnostics.js';
 import { LocationController } from './location.js';
 import { magneticDeclination } from './wmm.js';
 import { angleDelta, distanceMeters, normalizeDegrees } from './math.js';
+import { ACCURACY_MAX_DEGREES } from './accuracy.js';
 /** A single heading change at least this large freezes the dense readings around it (F-019). */
 const LARGE_STEP_DEGREES = 15;
 function detectDevice() {
@@ -18,6 +19,22 @@ function detectDevice() {
     const uaMobile = navigator.userAgentData?.mobile;
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     return { ios, android, mobile: uaMobile ?? (ios || android || coarse), secure: window.isSecureContext, motionNeedsTap: needsMotionPermission() };
+}
+/**
+ * F-022: the phone's own figure when it gives one (iPhone), otherwise geo-kit's estimate.
+ * An uncalibrated compass is at least 45°; a stale one gets the widest value.
+ */
+function compassAccuracy(compass) {
+    const reported = compass.accuracy !== null && compass.accuracy >= 0;
+    const source = reported ? 'reported' : compass.accuracyEstimate !== null ? 'estimated' : null;
+    if (compass.status === 'stale')
+        return { accuracy: ACCURACY_MAX_DEGREES, accuracySource: source ?? 'estimated' };
+    if (reported)
+        return { accuracy: Math.min(ACCURACY_MAX_DEGREES, Math.round(compass.accuracy)), accuracySource: 'reported' };
+    if (compass.accuracyEstimate === null)
+        return { accuracy: null, accuracySource: null };
+    const floor = compass.needsCalibration ? 45 : 0;
+    return { accuracy: Math.max(floor, compass.accuracyEstimate), accuracySource: 'estimated' };
 }
 export class GeoKit {
     constructor(options = {}) {
@@ -165,6 +182,7 @@ export class GeoKit {
                 magnetic: compass?.heading ?? null,
                 pitch: direction.pitch,
                 compassAccuracy: compass?.accuracy ?? null,
+                headingAccuracy: direction.accuracy,
                 relOffset: diag?.offset ?? null,
                 relPitch: diag?.pitchDifference ?? null,
                 iosOffset: diag?.iosOffset ?? null,
@@ -190,13 +208,14 @@ export class GeoKit {
         const fromCompass = (heading, pitch) => ({
             heading: decl === null ? heading : Math.round(normalizeDegrees(heading + decl) * 10) / 10 % 360,
             pitch, source: 'compass', north: decl === null ? 'magnetic' : 'true', declination: decl,
+            ...compassAccuracy(compass),
         });
-        let direction = { heading: null, pitch: null, source: null, north: null, declination: null };
+        let direction = { heading: null, pitch: null, source: null, north: null, declination: null, accuracy: null, accuracySource: null };
         if (compass && compass.heading !== null && ['ok', 'pose'].includes(compass.status)) {
             direction = fromCompass(compass.heading, compass.pitch);
         }
         else if (this.courseFallback && location?.fix?.course != null && (location.status === 'ok' || location.status === 'weak')) {
-            direction = { heading: location.fix.course, pitch: null, source: 'course', north: 'true', declination: null };
+            direction = { heading: location.fix.course, pitch: null, source: 'course', north: 'true', declination: null, accuracy: null, accuracySource: null };
         }
         else if (compass && compass.heading !== null && compass.status === 'stale') {
             direction = fromCompass(compass.heading, compass.pitch);

@@ -101,7 +101,8 @@ export class OrientationTracker {
             const { heading } = headingOf(smoothed);
             this.heading = normalizeDegrees(heading + this.userOffset);
         }
-        return { heading: this.heading, pitch: this.withPitch ? this.pitch : null, valid: usable, hint: this.hint, accuracy: null, needsCalibration: false };
+        const sampleHeading = usable ? normalizeDegrees(headingOf(v).heading + this.userOffset) : null;
+        return { heading: this.heading, pitch: this.withPitch ? this.pitch : null, valid: usable, hint: this.hint, accuracy: null, needsCalibration: false, sampleHeading };
     }
     mapPose(m, screenUp) {
         const { horizontal } = headingOf(screenUp);

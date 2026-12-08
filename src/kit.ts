@@ -8,6 +8,7 @@ import { LocationController, type LocationOptions, type LocationState } from './
 import type { PointingMode } from './orientation.js';
 import { magneticDeclination } from './wmm.js';
 import { angleDelta, distanceMeters, normalizeDegrees } from './math.js';
+import { ACCURACY_MAX_DEGREES } from './accuracy.js';
 
 /** A single heading change at least this large freezes the dense readings around it (F-019). */
 const LARGE_STEP_DEGREES = 15;
@@ -57,6 +58,14 @@ export type DirectionState = {
   north: 'true' | 'magnetic' | null;
   /** Magnetic declination applied to the compass heading, in degrees (east positive), or null. */
   declination: number | null;
+  /**
+   * How sure the compass heading is, in ± degrees (F-022), for an accuracy cone (see
+   * `accuracyCone()`). Null for GPS course or before there is enough data. The widest value
+   * (90) while the compass is stale.
+   */
+  accuracy: number | null;
+  /** "reported" by the phone (iPhone) or "estimated" by geo-kit from how much the heading wavers (Android). */
+  accuracySource: 'reported' | 'estimated' | null;
 };
 
 export type GeoKitState = {
@@ -78,6 +87,20 @@ function detectDevice(): DeviceInfo {
   const uaMobile = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile;
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   return { ios, android, mobile: uaMobile ?? (ios || android || coarse), secure: window.isSecureContext, motionNeedsTap: needsMotionPermission() };
+}
+
+/**
+ * F-022: the phone's own figure when it gives one (iPhone), otherwise geo-kit's estimate.
+ * An uncalibrated compass is at least 45°; a stale one gets the widest value.
+ */
+function compassAccuracy(compass: HeadingState): Pick<DirectionState, 'accuracy' | 'accuracySource'> {
+  const reported = compass.accuracy !== null && compass.accuracy >= 0;
+  const source = reported ? 'reported' : compass.accuracyEstimate !== null ? 'estimated' : null;
+  if (compass.status === 'stale') return { accuracy: ACCURACY_MAX_DEGREES, accuracySource: source ?? 'estimated' };
+  if (reported) return { accuracy: Math.min(ACCURACY_MAX_DEGREES, Math.round(compass.accuracy!)), accuracySource: 'reported' };
+  if (compass.accuracyEstimate === null) return { accuracy: null, accuracySource: null };
+  const floor = compass.needsCalibration ? 45 : 0;
+  return { accuracy: Math.max(floor, compass.accuracyEstimate), accuracySource: 'estimated' };
 }
 
 export class GeoKit {
@@ -238,6 +261,7 @@ export class GeoKit {
         magnetic: compass?.heading ?? null,
         pitch: direction.pitch,
         compassAccuracy: compass?.accuracy ?? null,
+        headingAccuracy: direction.accuracy,
         relOffset: diag?.offset ?? null,
         relPitch: diag?.pitchDifference ?? null,
         iosOffset: diag?.iosOffset ?? null,
@@ -265,12 +289,13 @@ export class GeoKit {
     const fromCompass = (heading: number, pitch: number | null): DirectionState => ({
       heading: decl === null ? heading : Math.round(normalizeDegrees(heading + decl) * 10) / 10 % 360,
       pitch, source: 'compass', north: decl === null ? 'magnetic' : 'true', declination: decl,
+      ...compassAccuracy(compass!),
     });
-    let direction: DirectionState = { heading: null, pitch: null, source: null, north: null, declination: null };
+    let direction: DirectionState = { heading: null, pitch: null, source: null, north: null, declination: null, accuracy: null, accuracySource: null };
     if (compass && compass.heading !== null && ['ok', 'pose'].includes(compass.status)) {
       direction = fromCompass(compass.heading, compass.pitch);
     } else if (this.courseFallback && location?.fix?.course != null && (location.status === 'ok' || location.status === 'weak')) {
-      direction = { heading: location.fix.course, pitch: null, source: 'course', north: 'true', declination: null };
+      direction = { heading: location.fix.course, pitch: null, source: 'course', north: 'true', declination: null, accuracy: null, accuracySource: null };
     } else if (compass && compass.heading !== null && compass.status === 'stale') {
       direction = fromCompass(compass.heading, compass.pitch);
     }

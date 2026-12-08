@@ -5,6 +5,7 @@
 import { OrientationTracker, type OrientationOptions, type OrientationOutput, type PoseHint } from './orientation.js';
 import { normalizeDegrees } from './math.js';
 import { StreamComparison, type StreamDifference } from './diagnostics.js';
+import { HeadingAccuracyEstimator } from './accuracy.js';
 
 export type HeadingStatus =
   | 'off' | 'unsupported' | 'insecure' | 'requesting' | 'denied'
@@ -19,6 +20,11 @@ export type HeadingState = {
   hint: PoseHint;
   /** iOS compass accuracy in degrees, when reported. */
   accuracy: number | null;
+  /**
+   * Estimated accuracy in ± degrees from how much the heading wavers (F-022), on every
+   * phone; never below 10°. `direction.accuracy` chooses between this and `accuracy`.
+   */
+  accuracyEstimate: number | null;
   needsCalibration: boolean;
   /** Which browser source currently delivers data. */
   source: 'orientation' | 'sensor' | null;
@@ -47,7 +53,7 @@ type AbsoluteSensor = EventTarget & { quaternion: readonly number[] | null; star
 type SensorCtor = new (options: { frequency: number; referenceFrame: 'device' | 'screen' }) => AbsoluteSensor;
 
 const initial = (): HeadingState => ({
-  status: 'off', heading: null, pitch: null, hint: null, accuracy: null, needsCalibration: false,
+  status: 'off', heading: null, pitch: null, hint: null, accuracy: null, accuracyEstimate: null, needsCalibration: false,
   source: null, aligned: false, needsGesture: false,
 });
 
@@ -79,6 +85,7 @@ export class HeadingController {
   private orientationSeenAt = 0;
   /** Diagnostics only: never feeds the reported heading. */
   private readonly comparison: StreamComparison;
+  private readonly estimator = new HeadingAccuracyEstimator();
 
   constructor(options: OrientationOptions, timing: HeadingTiming, private readonly onChange: () => void, private readonly log?: SampleLog) {
     this.tracker = new OrientationTracker(options);
@@ -180,7 +187,8 @@ export class HeadingController {
     this.startedAt = performance.now();
     this.lastUsable = 0; this.everUsable = false; this.relativeSeen = false; this.restarts = 0;
     this.comparison.reset();
-    this.set({ status: 'waiting', needsGesture: false, source: null });
+    this.estimator.reset();
+    this.set({ status: 'waiting', needsGesture: false, source: null, accuracyEstimate: null });
     this.attach(session);
     this.timer = setInterval(() => this.tick(session), 1000);
   }
@@ -244,9 +252,10 @@ export class HeadingController {
     const s = this.state;
     const heading = out.heading === null ? null : normalizeDegrees(Math.round(out.heading * 10) / 10);
     const pitch = out.pitch === null ? null : Math.round(out.pitch * 10) / 10;
+    const accuracyEstimate = this.estimator.push(out.sampleHeading ?? null, now);
     if (s.status === status && s.heading === heading && s.pitch === pitch && s.hint === out.hint && s.source === source
-      && s.accuracy === out.accuracy && s.needsCalibration === out.needsCalibration) return;
-    this.set({ status, heading, pitch, hint: out.hint, accuracy: out.accuracy, needsCalibration: out.needsCalibration, source });
+      && s.accuracy === out.accuracy && s.accuracyEstimate === accuracyEstimate && s.needsCalibration === out.needsCalibration) return;
+    this.set({ status, heading, pitch, hint: out.hint, accuracy: out.accuracy, accuracyEstimate, needsCalibration: out.needsCalibration, source });
   }
 
   private tick(session: number): void {

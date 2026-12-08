@@ -1,7 +1,7 @@
 // Unit tests for the pure parts. Run with: npm test (builds first, then node --test).
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { GeoKit, OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, FrozenWindows, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, fill } from '../dist/index.js';
+import { GeoKit, HeadingAccuracyEstimator, accuracyCone, OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, FrozenWindows, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, fill } from '../dist/index.js';
 import { matrixFromEuler } from '../dist/math.js';
 import { magneticDeclination, decimalYear } from '../dist/wmm.js';
 
@@ -462,5 +462,68 @@ test('report: frozen windows around a silent compass, a large step and a marked 
     assert.equal(marked.after.length, 20, 'still collecting');
     assert.ok(report.windowTriggers >= 3);
     kit.destroy();
+  } finally { b.restore(); }
+});
+
+// Deterministic noise in -1..1 (a fixed sequence, so the tests never flake).
+const noise = (() => { let x = 12345; return () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 1073741824 - 1; }; })();
+
+test('accuracy estimate: steady heading gives the 10° floor, wavering widens it (F-022)', () => {
+  const e = new HeadingAccuracyEstimator();
+  let out = null;
+  for (let t = 0; t <= 2000; t += 50) out = e.push(359.5 + (t % 100 ? 0.4 : -0.4), t);
+  assert.equal(out, 10, 'still and steady across north: the floor');
+  const shaky = new HeadingAccuracyEstimator();
+  // Uniform noise of ±15° has a standard deviation of about 8.7°, so about ±17°.
+  for (let t = 0; t <= 3000; t += 50) out = shaky.push(100 + 15 * noise(), t);
+  assert.ok(out >= 13 && out <= 22, `wavering ±15°: estimate ${out}`);
+});
+
+test('accuracy estimate: a steady turn is not spread; it falls back slowly after a burst (F-022)', () => {
+  const e = new HeadingAccuracyEstimator();
+  let out = null;
+  for (let t = 0; t <= 3000; t += 50) out = e.push((t / 1000) * 90 % 360, t);
+  assert.equal(out, 10, 'turning at 90°/s without wavering');
+  for (let t = 3050; t <= 4500; t += 50) out = e.push(270 + 40 * noise(), t);
+  const wide = out;
+  assert.ok(wide > 30, `burst: ${wide}`);
+  for (let t = 4550; t <= 5000; t += 50) out = e.push(270, t);
+  assert.ok(out > 10 && out < wide, `falls back gradually: ${out}`);
+  for (let t = 5050; t <= 15000; t += 50) out = e.push(270, t);
+  assert.equal(out, 10, 'back at the floor');
+});
+
+test('accuracy cone: clamped half angle around the heading (F-022)', () => {
+  assert.deepEqual(accuracyCone({ heading: 350, accuracy: 20 }), { from: 330, to: 10, halfAngle: 20 });
+  assert.equal(accuracyCone({ heading: 10, accuracy: 3 }).halfAngle, 10, 'never narrower than 10°');
+  assert.equal(accuracyCone({ heading: 10, accuracy: 300 }).halfAngle, 90);
+  assert.equal(accuracyCone({ heading: 10, accuracy: 3 }, { min: 5 }).halfAngle, 5);
+  assert.equal(accuracyCone({ heading: null, accuracy: 20 }), null);
+  assert.equal(accuracyCone({ heading: 10, accuracy: null }), null);
+});
+
+test('direction accuracy: estimated on Android, reported on iPhone, widest when stale (F-022)', () => {
+  const b = fakeBrowser();
+  try {
+    const android = new GeoKit({ heading: 'map', location: false });
+    android.start();
+    for (let i = 0; i < 60; i++) { b.absolute(30, 10); b.advance(50); }
+    assert.deepEqual([android.getState().direction.accuracy, android.getState().direction.accuracySource], [10, 'estimated']);
+    for (let i = 0; i < 60; i++) { b.absolute(30 + 25 * noise(), 10); b.advance(50); }
+    assert.ok(android.getState().direction.accuracy > 15, `a wavering compass widens it: ${android.getState().direction.accuracy}`);
+    b.advance(4000);
+    assert.equal(android.getState().compass.status, 'stale');
+    assert.equal(android.getState().direction.accuracy, 90, 'stale: the widest cone');
+    android.destroy();
+
+    const iphone = new GeoKit({ heading: 'map', location: false });
+    iphone.start();
+    const ios = (accuracy) => globalThis.window.dispatchEvent(Object.assign(new Event('deviceorientation'),
+      { alpha: 70, beta: 10, gamma: 0, absolute: false, webkitCompassHeading: 40, webkitCompassAccuracy: accuracy }));
+    for (let i = 0; i < 30; i++) { ios(15); b.advance(50); }
+    assert.deepEqual([iphone.getState().direction.accuracy, iphone.getState().direction.accuracySource], [15, 'reported']);
+    for (let i = 0; i < 30; i++) { ios(-1); b.advance(50); }
+    assert.deepEqual([iphone.getState().direction.accuracy, iphone.getState().direction.accuracySource], [45, 'estimated'], 'uncalibrated iPhone: at least 45°');
+    iphone.destroy();
   } finally { b.restore(); }
 });

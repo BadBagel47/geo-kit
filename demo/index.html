@@ -62,6 +62,7 @@
     <div class="live">
       <div class="dial" id="dial" aria-hidden="true">
         <div class="rose" id="rose"><span class="n">N</span><span class="e">E</span><span class="s">S</span><span class="w">W</span></div>
+        <div class="cone" id="cone" hidden></div>
         <div class="needle"></div>
         <div class="target" id="target-arrow" hidden></div>
       </div>
@@ -76,6 +77,7 @@
 
   <section class="panel" aria-labelledby="target-title">
     <h2 id="target-title">Target test</h2>
+    <p class="hint">The shaded cone around the needle shows how sure the heading is: reported by iPhones, estimated on Android from how much the heading wavers (never narrower than ±10°).</p>
     <p class="hint">Set a target, walk away and back. The blue arrow points to it, and “At target” uses the same rules as the games.</p>
     <div class="buttons">
       <button type="button" id="target-here">Target here</button>
@@ -112,6 +114,7 @@
     <label>Beta (tilt forward/back) <input type="range" name="beta" min="-180" max="180" value="20"></label>
     <label>Gamma (tilt sideways) <input type="range" name="gamma" min="-90" max="90" value="0"></label>
     <label>Relative stream offset <input type="range" name="relOffset" min="0" max="359" value="50"></label>
+    <label>Compass noise (°) <input type="range" name="noise" min="0" max="40" value="0"></label>
     <label>GPS accuracy (m) <input type="range" name="accuracy" min="2" max="1500" value="6"></label>
     <label>Walk north (m) <input type="range" name="north" min="-200" max="200" value="0"></label>
     <div class="buttons">

@@ -40,7 +40,7 @@ How geo-kit spots a device without GPS: a computer is recognised directly; on ph
 **Projects with npm (Vite, React…).** Use a tag so the project never changes by surprise:
 
 ```sh
-npm install github:BadBagel47/geo-kit#v0.5.0
+npm install github:BadBagel47/geo-kit#v0.6.0
 ```
 
 ```js
@@ -50,10 +50,28 @@ import { GeoKit, mountGeoKitUI } from 'geo-kit';
 **Projects without a build step** (plain HTML/JS):
 
 ```js
-import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.5.0/dist/index.js';
+import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 ```
 
+**Projects that must not load code from another site** (a strict Content Security Policy, an app that works offline): keep a copy of geo-kit in the project. From a geo-kit checkout at the wanted tag:
+
+```sh
+node scripts/vendor.mjs ../my-project/vendor/geo-kit
+```
+
+```js
+import { GeoKit, mountGeoKitUI } from './vendor/geo-kit/index.js';
+```
+
+The copy holds the files of `dist/` that a browser loads, a `VERSION` file and a README listing every file: a service worker that works offline must list them all (they import each other). geo-kit makes no network requests, and `mountGeoKitUI` adds its styles in a `<style>` element, so a policy needs `style-src 'unsafe-inline'` only if the project uses the ready-made screens.
+
 The page must be served over `https://` (or `localhost`) for sensors to work.
+
+**Updates (D-016).** Each release has a section in [CHANGELOG.md](../CHANGELOG.md), which is also its release note, saying whether it is a bug fix (safe to take), a new feature (the project's code keeps working) or a breaking change (with a short guide). Pin a tag and update on purpose:
+
+- **Bug fixes as automatic proposals:** copy [`templates/update-geo-kit.yml`](../templates/update-geo-kit.yml) to the project's `.github/workflows/` and set the values at its top (`VENDOR_DIR`, the project's test command). Once a day it looks for a newer bug fix of the same version line that has been out for three days, copies it onto a branch `geo-kit/vX.Y.Z`, runs the project's tests and opens an issue with the result. It never pushes to the main branch; the owner or an agent merges the branch. A new feature version is announced once with an issue and prepared by starting the workflow by hand. It is written for projects with their own copy; a project that pins the CDN or npm tag changes the tag in a normal run instead.
+- **Fixes are made in geo-kit first**, with a test that shows the problem, never in a project's copy (the workflow warns when the copy was edited). A quick workaround in a project is recorded in its backlog and removed when the fix arrives.
+- **Tell geo-kit:** a project that starts using geo-kit is added to the list in geo-kit's HANDOFF.md (*Projects that use geo-kit*) with its version, through geo-kit's backlog or the owner.
 
 ## 4. Minimal example
 
@@ -104,6 +122,7 @@ All texts can be replaced through `texts`. Write `introBody` for the specific ga
 - `distanceMeters(a, b)`, `bearingDegrees(a, b)`, `relativeBearing(heading, bearing)` (0 = straight ahead, + right, − left).
 - `ZoneMonitor` for "has the player arrived?": enters after 3 fixes inside the radius within 3 s, leaves only after 2 s beyond the exit radius, ignores inaccurate or old fixes. Defaults 15 m / 35 m.
 - `isFresh(fix, maxAgeMs)` before trusting a position.
+- `accuracyCone(kit.getState().direction)` for an accuracy cone around the heading, like map apps (F-022): `{ from, to, halfAngle }` in degrees, or null. `direction.accuracy` is ± degrees, `direction.accuracySource` says whether the phone reported it (iPhone) or geo-kit estimated it from how much the heading wavers (Android; never below 10°, and it cannot see a compass that is steadily wrong, e.g. near a magnet). The widest value (90°) while the compass is stale. Check it in the project's field test before game rules rely on it.
 - `continuousAngle(previous, next)` whenever something on screen rotates with the heading (needle, map, arrow), especially with CSS transitions or animations. Without it, crossing north (359° → 1°) makes the element spin almost a full turn.
 - `kit.alignNorth()`, `kit.setHeadingOffset(deg)`, `kit.resetAlignment()` for manual corrections.
 - **True north is automatic** (`trueNorth: true`, default): compass headings are corrected with the World Magnetic Model (WMM2025) at the player's position, so they match maps and `bearingDegrees()`. In Uppsala the correction is about +7.7° (2026). Until the first GPS position arrives the heading is magnetic; `direction.north` tells which (`'true'` or `'magnetic'`). Turn it off with `trueNorth: false` only if the game really wants magnetic north. `magneticDeclination(lat, lon)` is exported too. The model is valid until 2030; then the coefficients in `src/wmm.ts` need replacing with WMM2030.

@@ -4,17 +4,23 @@
 - Inventory: 2026-11-11
 - **Publishing:** GitHub Pages from `main`, folder `/` (root `index.html` redirects to `demo/`): https://badbagel47.github.io/geo-kit/demo/. Every push to `main` publishes. Other projects use the library through a git tag (see [docs/INTEGRATION.md](docs/INTEGRATION.md)).
 - **Project language:** English (README, code, docs). The player-facing texts ship in English and Swedish; each game picks its language.
-- **Last updated:** 2026-12-07
+- **Last updated:** 2026-12-08
 
 ## Current state
 
-Version 0.5.0 is built and tested automatically (35 unit tests, 13 browser checks with simulated sensors). 0.5.0 keeps the detailed readings around notable moments in the diagnostic report (F-019, with `kit.markProblem()`), adds a regression test that the heading never follows the drifting gyro stream (F-020), and puts network-kit's Playtest on the test page (F-017): with a tester link the owner gets a Swedish test list for the field test, and each report carries a summary measured on the phone. Releases are created automatically by `.github/workflows/release.yml`. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling and Playtest on a real phone are untested.
+Version 0.6.0 is built and tested automatically (39 unit tests, 14 browser checks with simulated sensors). 0.6.0 adds a heading accuracy for an accuracy cone (F-022: reported by iPhones, estimated on Android) and what projects need to use geo-kit and get its fixes (D-016: CHANGELOG.md as release notes, `scripts/vendor.mjs` for an own copy, `templates/update-geo-kit.yml` for update proposals). 0.5.0 put network-kit's Playtest on the test page (F-017) and frozen windows in the report (F-019). Releases are created automatically by `.github/workflows/release.yml`. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling, the Android accuracy estimate and Playtest on a real phone are untested.
+
+## Projects that use geo-kit
+
+| Project | Version | How | Status |
+|---|---|---|---|
+| `BadBagel47/gc-pocket-brain` (Pocket Brain) | – | Own copy in `vendor/geo-kit` (its Content Security Policy and offline use) | Planned (its F-027, 2026-12-08): navigation page, `map` mode; the accuracy cone from 0.6.0 |
 
 ## Next steps
 
-1. D-005 with D-014 (field test): the owner opens a tester link for the test page (see One-time actions) and runs the Playtest list GK-1 to GK-7 outdoors. The agent then reads the reports with network-kit's workflow *Playtest reports* (`game: geo-kit`, `what: both`; network-kit's docs/INTEGRATION.md section 11), which needs `BadBagel47/network-kit` added to the session with write access. Read the summary first (`measured`, `settles`, `changes`, `frozenWindows`), then the recorded rows.
+1. D-005 with D-014 (field test): the owner opens a tester link for the test page (see One-time actions) and runs the Playtest list GK-1 to GK-8 outdoors (GK-8 and questions in GK-1/GK-5 check the accuracy cone). The agent then reads the reports with network-kit's workflow *Playtest reports* (`game: geo-kit`, `what: both`; network-kit's docs/INTEGRATION.md section 11), which needs `BadBagel47/network-kit` added to the session with write access. Read the summary first (`measured`, `settles`, `changes`, `frozenWindows`), then the recorded rows.
 2. D-010 (licence): owner's choice.
-3. Whether geo-kit goes into blaster, wacka or noxari, or only into new projects, is decided later from how the work goes (decision 2026-11-15). D-016 is parked until a project uses geo-kit.
+3. gc-pocket-brain takes geo-kit in its own run (its F-027, by its own session). When it does, update *Projects that use geo-kit*. Whether geo-kit goes into blaster, wacka or noxari is decided later (decision 2026-11-15).
 4. F-018 (scripted tests) waits for network-kit 0.23.0 on its `main`; then update the copy in `demo/vendor/network-kit` (Way of working). F-021 waits for the owner's phone test of noxari.
 
 ## Pending adaptation
@@ -60,7 +66,7 @@ These are the project rules (linked from AGENTS.md).
 
 - Source is TypeScript in `src/`. `dist/` is **committed** so projects can use the library without a build step. Always run `npm run build` and commit `dist/` together with source changes.
 - `npm test` builds and runs the unit tests. `npm run test:browser` runs the demo page in Chromium with simulated sensors (set `CHROME_PATH` to use an installed Chrome).
-- To release: bump `version` in both `package.json` and `src/version.ts` and push to `main`. The Release workflow then creates the tag and GitHub release `vX.Y.Z` (it fails if the two versions differ). Do not move existing tags. It can also be started by hand under Actions → Release → Run workflow.
+- To release: write the version's section in `CHANGELOG.md` (what changed and its kind: bug fix, new feature or breaking change; it becomes the release note), bump `version` in both `package.json` and `src/version.ts` and push to `main`. The Release workflow then creates the tag and GitHub release `vX.Y.Z` (it fails if the two versions differ). Do not move existing tags. It can also be started by hand under Actions → Release → Run workflow.
 - Player-facing texts live in `src/texts.ts` (English and Swedish). Keep both languages complete; a unit test checks that.
 - Anything on screen that rotates with a heading uses `continuousAngle()` (B-009).
 - No runtime dependencies.
@@ -108,6 +114,10 @@ These are the project rules (linked from AGENTS.md).
 | `src/guidance.ts` | Which screen/status bar to show for a state (shared by built-in UI and custom UIs). |
 | `src/texts.ts` | All player-facing text, English and Swedish. |
 | `src/ui.ts` | Ready-made themable screens, CSS and theme presets. |
+| `CHANGELOG.md` | What changed per version and its kind; the release notes (D-016). |
+| `scripts/vendor.mjs` | Copies `dist/` into a project that keeps its own copy. |
+| `templates/update-geo-kit.yml` | Update proposals for projects with a copy (installed in the project). |
+| `src/accuracy.ts` | Heading accuracy estimate and `accuracyCone()` (F-022). |
 | `demo/` | Test page. |
 | `demo/playtest.js`, `demo/field-stats.js` | Playtest on the test page: test list, summary measured on the phone, recorded rows (F-017). |
 | `demo/vendor/network-kit/` | Client-only copy of network-kit (never edit). |
@@ -115,8 +125,8 @@ These are the project rules (linked from AGENTS.md).
 
 ## Latest entries
 
+- 2026-12-08 – Version 0.6.0: accuracy cone (F-022) and updates for projects that use geo-kit (D-016), both from gc-pocket-brain's plan to use geo-kit (its F-027).
 - 2026-12-07 – Version 0.5.0: Playtest on the test page with a Swedish field-test list and a phone-measured summary (F-017), frozen windows and `markProblem()` in the report (F-019), regression test for the noxari report case (F-020). network-kit answered geo-kit's questions in its D-168.
 - 2026-12-06 – Proposals from noxari after its switch to following the compass stream: F-019 (frozen windows in the report), F-020 (regression test for the report case), F-021 (relative stream as a short stand-in, waits for the owner's phone test of noxari). Documentation only.
 - 2026-12-06 – Adapted to agent rules v1.14. Owner asked whether the agent can read the test values itself: proposed F-017 (network-kit's Playtest on the test page) and F-018 (scripted tests, waits for network-kit F-121). Documentation only.
 - 2026-11-15 – Owner's decision: geo-kit is developed separately; adoption in existing projects decided later. D-016 parked (no project uses geo-kit yet). Documentation only.
-- 2026-11-14 – Version 0.4.0: report keeps the start of a problem (F-012), relative stream recorded for diagnostics (F-013), gliding iPhone corrections (D-015). Adapted to agent rules v1.6 (no repo changes needed).

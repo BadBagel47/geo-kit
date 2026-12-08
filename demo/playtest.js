@@ -26,8 +26,9 @@ export const ITEMS = [
       'Vrid dig långsamt ett helt varv. Nålen ska följa med jämnt.',
       'Stanna när toppen av telefonen pekar mot något du vet riktningen till (till exempel en gata på kartan) och jämför med Heading.',
       'Luta telefonen lite framåt, bakåt och åt sidorna. Riktningen ska inte hoppa.',
+      'Titta på den skuggade konen runt nålen och på Heading accuracy medan du gör det.',
     ),
-    ask: ['Följde nålen med jämnt när du vred dig?', 'Hur många grader fel var den mot det du jämförde med, ungefär?', 'Hoppade riktningen när du lutade telefonen?'],
+    ask: ['Följde nålen med jämnt när du vred dig?', 'Hur många grader fel var den mot det du jämförde med, ungefär?', 'Hoppade riktningen när du lutade telefonen?', 'Låg det rätta hållet inom konen?'],
   },
   {
     id: 'GK-2', title: 'Siktläge: telefonen upprätt', where,
@@ -75,7 +76,7 @@ export const ITEMS = [
       'Rör den inte på 30 sekunder.',
       'Titta på Heading och Stream offset en gång i slutet.',
     ),
-    ask: ['Ändrades Heading trots att telefonen låg still? Hur mycket?'],
+    ask: ['Ändrades Heading trots att telefonen låg still? Hur mycket?', 'Hur bred var konen (Heading accuracy) när telefonen låg still?'],
   },
   {
     id: 'GK-6', title: 'Måltest', where: 'Utomhus, 40 m fri väg',
@@ -98,6 +99,17 @@ export const ITEMS = [
       'Tryck Calibrate screen och följ instruktionen.',
     ),
     ask: ['Var texterna begripliga? Vad var oklart?', 'Fungerade kalibreringen?'],
+  },
+  {
+    id: 'GK-8', title: 'Konen nära metall', where,
+    links: [['Öppna i kartläge', './?mode=map&lang=sv']],
+    steps: steg(
+      outdoors,
+      'Starta och håll telefonen platt. Notera Heading och Heading accuracy.',
+      'Håll telefonen nära en bil eller ett metallräcke i 10 sekunder, utan att vrida den.',
+      'Gå därifrån och håll still igen i 10 sekunder.',
+    ),
+    ask: ['Ändrades Heading nära metallen? Hur mycket?', 'Blev konen bredare nära metallen?', 'Blev den smal igen efteråt?'],
   },
 ];
 
@@ -133,7 +145,8 @@ export async function startGeoKitPlaytest({ kit, setup, version }) {
           heading: s.direction.heading,
           pitch: s.direction.pitch,
           north: s.direction.north,
-          compassAccuracy: s.compass?.accuracy ?? null,
+          accuracy: s.direction.accuracy,
+          accuracySource: s.direction.accuracySource,
           calibration: s.compass?.needsCalibration ?? null,
           aligned: s.compass?.aligned ?? null,
         },

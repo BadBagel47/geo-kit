@@ -14,6 +14,11 @@ export type HeadingState = {
     hint: PoseHint;
     /** iOS compass accuracy in degrees, when reported. */
     accuracy: number | null;
+    /**
+     * Estimated accuracy in ± degrees from how much the heading wavers (F-022), on every
+     * phone; never below 10°. `direction.accuracy` chooses between this and `accuracy`.
+     */
+    accuracyEstimate: number | null;
     needsCalibration: boolean;
     /** Which browser source currently delivers data. */
     source: 'orientation' | 'sensor' | null;
@@ -55,6 +60,7 @@ export declare class HeadingController {
     private orientationSeenAt;
     /** Diagnostics only: never feeds the reported heading. */
     private readonly comparison;
+    private readonly estimator;
     constructor(options: OrientationOptions, timing: HeadingTiming, onChange: () => void, log?: SampleLog | undefined);
     /**
      * Start, asking for permission where the browser requires it.

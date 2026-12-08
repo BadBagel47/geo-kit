@@ -45,6 +45,8 @@ export type OrientationOutput = {
   accuracy: number | null;
   /** True when the compass reports that it needs calibration (iOS only). */
   needsCalibration: boolean;
+  /** This sample's own heading, before smoothing (null when the pose gives none). For the accuracy estimate (F-022). */
+  sampleHeading?: number | null;
 };
 
 /** Map mode: the screen's top edge must keep this much horizontal length (about 75° tilt). */
@@ -137,7 +139,8 @@ export class OrientationTracker {
       const { heading } = headingOf(smoothed);
       this.heading = normalizeDegrees(heading + this.userOffset);
     }
-    return { heading: this.heading, pitch: this.withPitch ? this.pitch : null, valid: usable, hint: this.hint, accuracy: null, needsCalibration: false };
+    const sampleHeading = usable ? normalizeDegrees(headingOf(v).heading + this.userOffset) : null;
+    return { heading: this.heading, pitch: this.withPitch ? this.pitch : null, valid: usable, hint: this.hint, accuracy: null, needsCalibration: false, sampleHeading };
   }
 
   private mapPose(m: Mat3, screenUp: Vec3): boolean {

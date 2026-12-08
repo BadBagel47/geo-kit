@@ -40,6 +40,8 @@ export type OrientationOutput = {
     accuracy: number | null;
     /** True when the compass reports that it needs calibration (iOS only). */
     needsCalibration: boolean;
+    /** This sample's own heading, before smoothing (null when the pose gives none). For the accuracy estimate (F-022). */
+    sampleHeading?: number | null;
 };
 /** iOS accuracy (degrees) above which we suggest calibration. */
 export declare const POOR_COMPASS_ACCURACY = 25;

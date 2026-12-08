@@ -48,6 +48,14 @@ export type DirectionState = {
     north: 'true' | 'magnetic' | null;
     /** Magnetic declination applied to the compass heading, in degrees (east positive), or null. */
     declination: number | null;
+    /**
+     * How sure the compass heading is, in ± degrees (F-022), for an accuracy cone (see
+     * `accuracyCone()`). Null for GPS course or before there is enough data. The widest value
+     * (90) while the compass is stale.
+     */
+    accuracy: number | null;
+    /** "reported" by the phone (iPhone) or "estimated" by geo-kit from how much the heading wavers (Android). */
+    accuracySource: 'reported' | 'estimated' | null;
 };
 export type GeoKitState = {
     /** True once start() has been called (or auto start happened). */
