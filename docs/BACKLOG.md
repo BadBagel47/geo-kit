@@ -16,14 +16,18 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 ## Proposed runs
 
-Proposal 2026-12-07 (letters refer to this proposal only). Ordered for: getting measurements from the owner's phone to the agent without files.
+Proposal 2026-12-08 (letters refer to this proposal only). Ordered for: letting gc-pocket-brain (its F-027) use geo-kit as the first real project.
 
-- **A** – strong model, medium level – Semi-automatic tests – waits for network-kit F-121 (scripted tests, in network-kit 0.23.0, not published)
+- **A** – strong model, medium level – geo-kit's first user – waits for the owner's answer (bring D-016 back from Parked)
+  - D-016 – The parts a project with its own copy of `dist/` needs: a list in HANDOFF of the projects that use geo-kit and their version (gc-pocket-brain first); release notes that say whether a release is a bug fix, a new feature or a breaking change; a section in INTEGRATION.md for copying `dist/` at a tag into a project that must not load from a CDN (Content Security Policy, offline use: every file to list for a service worker). The automatic update proposal itself is a workflow in the using project, made by its own session.
+  - Question: bring D-016 back now? Recommendation: yes, since gc-pocket-brain plans to use geo-kit (its F-027).
+- **B** – strong model, medium level – Accuracy cone for the heading
+  - F-022 – One accuracy value for both phone types (reported on iPhone, estimated on Android from how much the heading spreads while held still and from the calibration state) and a helper for the cone width; shown as a cone on the test page and added to the field test.
+  - Question: show an estimated cone on Android, where the phone reports no accuracy? Recommendation: yes, marked as estimated and never narrower than about 10°, and checked in the field test before games rely on it.
+- **C** – strong model, medium level – Semi-automatic tests – waits for network-kit F-121 (scripted tests, in network-kit 0.23.0, not published)
   - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 
-Waiting for the owner: D-005 with D-014 (field test outdoors, now as the Playtest list GK-1 to GK-7 on the test page); D-010 (licence) is the owner's choice. F-021 (relative stream as a short stand-in) waits for the owner's phone test of noxari.
-
-Parked: D-016 (updates to the projects that use geo-kit), until a project uses geo-kit.
+Waiting for the owner: D-005 with D-014 (field test outdoors, the Playtest list GK-1 to GK-7 on the test page); D-010 (licence) is the owner's choice. F-021 (relative stream as a short stand-in) waits for the owner's phone test of noxari.
 
 ## Done
 
