@@ -50,6 +50,9 @@ input[type=number] { font: inherit; min-height: 42px; width: 100%; min-width: 0;
 .sky-text { min-width: 0; }
 .sky-hint { margin: 0 0 2px; font-weight: 700; font-size: 1.1rem; }
 .sky-text .hint { margin: 0; }
+h3 { margin: 14px 0 6px; font-size: .95rem; }
+.known-list { margin: 0; padding-left: 0; list-style: none; font-size: .88rem; }
+.known-list li { margin: 2px 0; overflow-wrap: anywhere; }
 .readout { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 14px; margin: 0; }
 .readout div { min-width: 0; }
 .readout dt { font-size: .78rem; color: var(--muted); }

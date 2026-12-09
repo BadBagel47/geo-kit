@@ -1,6 +1,8 @@
 // geo-kit test page. Plain JavaScript on top of the built library in ../dist.
 import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, AimMonitor, aimableDirection, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, accuracyCone, VERSION } from '../dist/index.js';
 import { startGeoKitPlaytest } from './playtest.js';
+import { measureKnownDirection, KnownDirectionLog } from './known-direction.js';
+import { ResumeStats } from './resume-stats.js';
 
 const params = new URLSearchParams(location.search);
 const setup = {
@@ -95,7 +97,7 @@ window.geoKit = kit; // handy for debugging in the console
 
 // ---------- Playtest (F-017): only with a tester link from network-kit's admin page ----------
 let playtest = null;
-startGeoKitPlaytest({ kit, setup, version: VERSION, sky: () => skySummary() }).then(p => { playtest = p; window.geoKitPlaytest = p; }, () => {});
+startGeoKitPlaytest({ kit, setup, version: VERSION, sky: () => skySummary(), known: () => knownSummary(), resume: () => resume.summary() }).then(p => { playtest = p; window.geoKitPlaytest = p; }, () => {});
 
 // ---------- Target test ----------
 const TARGET_KEY = 'geo-kit-demo-target';
@@ -113,12 +115,49 @@ function offset(from, bearing, metres) {
   const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
   return { lat: p2 * 180 / Math.PI, lon: l2 * 180 / Math.PI };
 }
-document.getElementById('target-here').onclick = () => { const f = kit.getState().location?.fix; if (f) setTarget({ lat: f.lat, lon: f.lon }); };
+// "here" targets mark an object's place (F-025 measures against them); "ahead" targets come
+// from the compass itself, so they cannot test it.
+document.getElementById('target-here').onclick = () => { const f = kit.getState().location?.fix; if (f) setTarget({ lat: f.lat, lon: f.lon, accuracy: Math.round(f.accuracy), kind: 'here' }); };
 document.getElementById('target-ahead').onclick = () => {
   const s = kit.getState(); const f = s.location?.fix;
-  if (f) setTarget(offset(f, s.direction.heading ?? 0, 40));
+  if (f) setTarget({ ...offset(f, s.direction.heading ?? 0, 40), kind: 'ahead' });
 };
 document.getElementById('target-clear').onclick = () => setTarget(null);
+
+// ---------- Known direction (F-025): the compass's real error ----------
+const known = new KnownDirectionLog();
+let knownCount = 0;
+const knownStatus = document.getElementById('known-status');
+const knownList = document.getElementById('known-list');
+function renderKnown() {
+  knownList.innerHTML = '';
+  for (const line of known.lines()) { const li = document.createElement('li'); li.textContent = line; knownList.append(li); }
+  const k = known.summary();
+  if (k.usable >= 2) knownStatus.textContent = `Average error ${k.meanErrorDeg >= 0 ? '+' : ''}${k.meanErrorDeg}° (the same in every direction), varying ±${k.spreadDeg}° with direction; ${k.insideCone} of ${k.usable} inside the cone.`;
+}
+document.getElementById('known-measure').onclick = () => {
+  const typed = skyTarget && skyTarget.source === 'typed' ? skyTarget.heading : null;
+  const result = measureKnownDirection({ state: kit.getState(), diagnostics: kit.getDiagnostics(), gpsTarget: target, typed, n: knownCount + 1 });
+  if (result.error) { knownStatus.textContent = result.error; return; }
+  knownCount++;
+  known.add(result.record);
+  kit.markProblem(`known direction #${result.record.n}`);
+  playtest?.recorder?.record('known', result.record);
+  knownStatus.textContent = result.record.tooClose ? 'Measured, but closer than 150 m: the GPS error may be larger than the compass error.' : 'Measured.';
+  renderKnown();
+};
+document.getElementById('known-clear').onclick = () => { known.clear(); knownCount = 0; knownStatus.textContent = ''; renderKnown(); };
+/** For the Playtest summary: directions and differences only. */
+function knownSummary() {
+  return { ...known.summary(), list: known.lines().slice(-10) };
+}
+
+// ---------- Coming back to the page (D-018): how fast direction and GPS work again ----------
+const resume = new ResumeStats();
+const feedResume = () => resume.update(performance.now(), Date.now(), kit.getState(), document.hidden);
+document.addEventListener('visibilitychange', feedResume);
+kit.subscribe(feedResume);
+setInterval(feedResume, 500);
 
 // ---------- Sky target (F-024): a direction to point at, not a position ----------
 const SKY_KEY = 'geo-kit-demo-sky-target';
@@ -131,7 +170,8 @@ let skyTarget = null, aim = null;
 let skyResult = { onTarget: false, angle: null, right: null, up: null };
 let skyFound = 0;
 function setSkyTarget(next) {
-  skyTarget = next && Number.isFinite(next.heading) ? { heading: next.heading, pitch: Number.isFinite(next.pitch) ? next.pitch : null } : null;
+  // `source`: "typed" (from a map, F-025 can measure against it) or "pointed" (from the compass).
+  skyTarget = next && Number.isFinite(next.heading) ? { heading: next.heading, pitch: Number.isFinite(next.pitch) ? next.pitch : null, source: next.source === 'typed' ? 'typed' : 'pointed' } : null;
   // The library's defaults: within 5° for 1 s, left beyond 8°.
   aim = skyTarget ? new AimMonitor({ target: skyTarget }) : null;
   skyResult = { onTarget: false, angle: null, right: null, up: null };
@@ -143,7 +183,7 @@ try { setSkyTarget(JSON.parse(localStorage.getItem(SKY_KEY) ?? 'null')); } catch
 document.getElementById('sky-here').onclick = () => {
   const d = kit.getState().direction;
   if (d.heading === null) return;
-  setSkyTarget({ heading: Math.round(d.heading * 10) / 10, pitch: withPitch ? d.pitch : null });
+  setSkyTarget({ heading: Math.round(d.heading * 10) / 10, pitch: withPitch ? d.pitch : null, source: 'pointed' });
   render();
 };
 document.getElementById('sky-clear').onclick = () => { setSkyTarget(null); render(); };
@@ -151,7 +191,7 @@ skyForm.addEventListener('submit', event => {
   event.preventDefault();
   const h = Number(skyForm.heading.value), p = skyForm.pitch.value === '' ? NaN : Number(skyForm.pitch.value);
   if (skyForm.heading.value === '' || !Number.isFinite(h)) return;
-  setSkyTarget({ heading: ((h % 360) + 360) % 360, pitch: withPitch && Number.isFinite(p) ? Math.max(-90, Math.min(90, p)) : null });
+  setSkyTarget({ heading: ((h % 360) + 360) % 360, pitch: withPitch && Number.isFinite(p) ? Math.max(-90, Math.min(90, p)) : null, source: 'typed' });
   render();
 });
 const describeSky = t => `${Math.round(t.heading) % 360}°${t.pitch === null ? '' : `, ${Math.abs(Math.round(t.pitch))}° ${t.pitch >= 0 ? 'up' : 'down'}`}`;
@@ -237,6 +277,9 @@ function render() {
   // Diagnostics: a value that changes while the phone is still means the sensors disagree.
   const diag = kit.getDiagnostics();
   if (diag?.offset != null) rows.push(['Stream offset', `${diag.offset}°`]);
+  // D-018: the latest return to the page after it was hidden (phone locked, another app).
+  const back = resume.latest();
+  if (back) rows.push(['Back after hiding', back]);
   // F-023: measured only. Games show nothing for it yet; this page is for the developer.
   if (diag?.calibrationSuspect) rows.push(['Calibration suspect', `${diag.calibrationSuspect.reason}, ${Math.max(0, Math.round((performance.now() - diag.calibrationSuspect.since) / 1000))} s`]);
   if (skyTarget) rows.push(['Sky target', describeSky(skyTarget)], ['On target', skyResult.onTarget ? 'yes' : 'no']);

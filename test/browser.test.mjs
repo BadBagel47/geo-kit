@@ -306,6 +306,41 @@ try {
     await off.context().close();
   });
 
+  await check('known direction and coming back to the page (F-025, D-018)', async () => {
+    const page = await open('mode=aim&sim=1&north=magnetic');
+    await page.getByRole('button', { name: 'Allow and start' }).click();
+    await slider(page, 'beta', 90);
+    await page.waitForFunction(() => window.geoKit.getState().compass?.status === 'ok' && window.geoKit.getState().location?.fix);
+    await page.getByRole('button', { name: 'Measure', exact: true }).click();
+    assert.match(await page.locator('#known-status').textContent(), /Set a known direction/);
+    // Stand at the object, then walk 200 m south of it and aim north at it.
+    await page.getByRole('button', { name: 'Target here' }).click();
+    await slider(page, 'north', -200);
+    await page.waitForFunction(() => window.geoKit.getState().location?.fix?.lat < 59.857);
+    await page.getByRole('button', { name: 'Measure', exact: true }).click();
+    await page.locator('#known-list li').first().waitFor();
+    assert.match(await page.locator('#known-list li').first().textContent(), /200 m away: known 0°, compass 0° \(\+0°\)/);
+    // The compass now points 10° west of the object.
+    await slider(page, 'alpha', 10);
+    await page.waitForFunction(() => Math.abs(window.geoKit.getState().direction.heading - 350) < 0.05);
+    await page.getByRole('button', { name: 'Measure', exact: true }).click();
+    await page.waitForFunction(() => document.querySelectorAll('#known-list li').length === 2);
+    assert.match(await page.locator('#known-list li').nth(1).textContent(), /compass 350° \(-10°\)/);
+    assert.match(await page.locator('#known-status').textContent(), /Average error -5°/);
+    assert.ok(!(await page.locator('#known-list').textContent()).includes('59.85'), 'no positions on the page list');
+    await page.locator('#known-list').screenshot({ path: join(shots, 'known-direction.png') });
+    // The page is hidden for a while (phone locked), then shown again.
+    await page.evaluate(() => {
+      window.__hidden = true;
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForFunction(() => /hidden 1\.\d s: compass after [\d.]+ s, GPS after [\d.]+ s/.test(document.querySelector('dd[data-key="Back after hiding"]')?.textContent ?? ''), null, { timeout: 8000 });
+    await page.context().close();
+  });
+
   await check('report: session trace, stream offset for diagnostics only, no coordinates', async () => {
     const page = await open('mode=aim-pitch&sim=1&north=magnetic');
     await page.getByRole('button', { name: 'Allow and start' }).click();
@@ -403,6 +438,7 @@ try {
     assert.equal(game.now.compass, 'ok');
     assert.ok(game.measured.headingUpdates > 0 && game.measured.largestStepDeg > 0, 'heading changes measured');
     assert.equal(game.now.accuracySource, 'estimated', 'the cone is in the summary');
+    assert.ok(game.knownDirection && Array.isArray(game.knownDirections) && game.resume && Array.isArray(game.resumes), 'F-025 and D-018 parts in the summary');
     assert.ok(game.measured.settledCount >= 1 && game.settles.length >= 1, `settling measured: ${JSON.stringify(game.settles)}`);
     assert.ok(game.changes.some(c => c.includes('compass')), 'state changes listed');
     assert.equal(game.geoKit.smoothing, 'fixed');

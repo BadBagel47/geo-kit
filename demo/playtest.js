@@ -126,13 +126,52 @@ export const ITEMS = [
     ),
     ask: ['Ledde pilen åt rätt håll hela vägen, både i sidled och i höjd?', 'Kom On target på rätt ställe? Hur många grader fel, ungefär?', 'Blinkade On target mellan yes och no när du höll still?', 'Var riktningen stadigare med adaptiv utjämning? Kändes den seg när du vred dig?'],
   },
+  {
+    id: 'GK-10', title: 'Kända riktningar: kompassens fel', where: 'Utomhus, 150 m fri sikt',
+    links: [['Öppna i siktläge', './?mode=aim&lang=sv']],
+    steps: steg(
+      outdoors,
+      'Välj 3–4 föremål som syns på långt håll och ligger åt olika håll från en plats, till exempel en korsning: en lyktstolpe, ett hörn, en skylt, ett träd.',
+      'Gå till det första föremålet, vänta tills Accuracy visar under 10 m och tryck Target here under Target test.',
+      'Gå tillbaka till platsen (minst 150 m bort, med fri sikt), sikta med baksidan exakt på föremålet, håll still och tryck Measure under Known direction.',
+      'Gör samma sak för de andra föremålen. Mät alla från samma plats om det går.',
+      'Läs raden under listan: genomsnittligt fel och hur mycket det varierar med riktningen. Skicka rapporten.',
+    ),
+    ask: ['Kändes något av föremålen svårt att sikta på exakt? Vilket?', 'Stod du nära bilar, staket eller annan metall när du mätte?'],
+  },
+  {
+    id: 'GK-11', title: 'Lås telefonen, byt app, kom tillbaka', where,
+    links: [['Öppna i kartläge', './?mode=map&lang=sv']],
+    steps: steg(
+      outdoors,
+      'Starta och vänta tills både Location och Compass visar ok.',
+      'Lås telefonen i 10 sekunder och lås upp igen. Titta på Back after hiding.',
+      'Byt till en annan app (till exempel kameran) i 30 sekunder och gå tillbaka.',
+      'Lås telefonen i 2 minuter och lås upp igen.',
+      'Ladda om sidan och se om den startar igen av sig själv.',
+      'Skicka rapporten: sidan har mätt hur snabbt riktning och GPS kom tillbaka varje gång.',
+    ),
+    ask: ['Kom riktningen och GPS tillbaka av sig själva varje gång?', 'Behövde du trycka på något för att det skulle fungera igen? När?'],
+  },
 ];
+
+/** Flat parts for the report (Playtest keeps three levels): the numbers, then one line each. */
+function knownParts(k) {
+  if (!k) return {};
+  const { list, ...numbers } = k;
+  return { knownDirection: numbers, knownDirections: list };
+}
+function resumeParts(r) {
+  if (!r) return {};
+  const { list, ...numbers } = r;
+  return { resume: numbers, resumes: list };
+}
 
 /**
  * Starts Playtest and the Recorder when this browser has a tester link. Returns a function
  * that marks a problem in the recording, or null when Playtest is not running.
  */
-export async function startGeoKitPlaytest({ kit, setup, version, sky = () => null }) {
+export async function startGeoKitPlaytest({ kit, setup, version, sky = () => null, known = () => null, resume = () => null }) {
   // The light entry loads nothing more without a tester link.
   if (!hasTesterLink()) return null;
   const stats = new FieldStats(performance.now());
@@ -175,6 +214,10 @@ export async function startGeoKitPlaytest({ kit, setup, version, sky = () => nul
           targetFound: skyNow?.found ?? null,
         },
         ...stats.summary(performance.now()),
+        // F-025: the compass's real error against known directions (directions only).
+        ...knownParts(known()),
+        // D-018 (1): coming back after the phone was locked or another app was used.
+        ...resumeParts(resume()),
         frozenWindows: (report.windows ?? []).map(w => `${Math.round(w.t / 100) / 10} s ${w.reason}${w.also.length ? ` (+${w.also.length} more)` : ''}, ${w.before.length}+${w.after.length} readings`),
       };
     },
