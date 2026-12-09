@@ -7,7 +7,24 @@
  * - "aim": the direction the back of the phone points. For a phone held up to sight at something.
  *          With `pitch` enabled it also reports how far up or down the phone aims.
  */
-import { BACK_OF_DEVICE, SCREEN_NORMAL, angleDelta, headingOf, matrixFromEuler, matrixFromQuaternion, normalizeDegrees, pitchOf, screenUpInDevice, toEarth, } from './math.js';
+import { BACK_OF_DEVICE, DEG, SCREEN_NORMAL, angleDelta, headingOf, matrixFromEuler, matrixFromQuaternion, normalizeDegrees, pitchOf, screenUpInDevice, toEarth, } from './math.js';
+/**
+ * Adaptive smoothing (F-024, from noxari B-023): the time constant when the new reading is at
+ * most ADAPTIVE_REST_DEGREES from the shown direction (sensor noise while held still) ...
+ */
+export const ADAPTIVE_REST_MS = 900, ADAPTIVE_REST_DEGREES = 0.6;
+/** ... and when it is at least ADAPTIVE_MOVE_DEGREES away (a real turn). */
+export const ADAPTIVE_MOVE_MS = 110, ADAPTIVE_MOVE_DEGREES = 5;
+/**
+ * The smoothing time constant in ms for a reading `differenceDegrees` away from the shown
+ * direction: 900 ms at 0.6° or less, 110 ms at 5° or more, interpolated on a logarithmic
+ * scale in between, so there is no threshold to step over. Trade-off: after a turn the last
+ * fraction of a degree settles over about a second.
+ */
+export function adaptiveSmoothingMs(differenceDegrees) {
+    const t = Math.max(0, Math.min(1, Math.log(Math.max(differenceDegrees, 1e-6) / ADAPTIVE_REST_DEGREES) / Math.log(ADAPTIVE_MOVE_DEGREES / ADAPTIVE_REST_DEGREES)));
+    return ADAPTIVE_REST_MS * (ADAPTIVE_MOVE_MS / ADAPTIVE_REST_MS) ** t;
+}
 /** Map mode: the screen's top edge must keep this much horizontal length (about 75° tilt). */
 const MAP_ENTER = 0.3, MAP_LEAVE = 0.22;
 /** Aim mode without pitch: usable between these elevations, with 5° hysteresis. */
@@ -38,7 +55,9 @@ export class OrientationTracker {
         this.userOffset = 0;
         this.mode = options.mode;
         this.withPitch = options.mode === 'aim' && options.pitch === true;
-        this.tau = Math.max(0, options.smoothingMs ?? 150);
+        this.adaptive = options.smoothing === 'adaptive';
+        // Adaptive mode chooses the time constant per reading; any value above 0 keeps smoothing on.
+        this.tau = this.adaptive ? ADAPTIVE_MOVE_MS : Math.max(0, options.smoothingMs ?? 150);
     }
     reset() {
         this.smoothed = null;
@@ -138,8 +157,13 @@ export class OrientationTracker {
             this.smoothed = v;
             return v;
         }
-        const k = 1 - Math.exp(-dt / this.tau);
         const s = this.smoothed;
+        let tau = this.tau;
+        if (this.adaptive) {
+            const dot = Math.max(-1, Math.min(1, s[0] * v[0] + s[1] * v[1] + s[2] * v[2]));
+            tau = adaptiveSmoothingMs(Math.acos(dot) / DEG);
+        }
+        const k = 1 - Math.exp(-dt / tau);
         const next = [s[0] + (v[0] - s[0]) * k, s[1] + (v[1] - s[1]) * k, s[2] + (v[2] - s[2]) * k];
         const n = Math.hypot(...next);
         this.smoothed = n > 1e-6 ? [next[0] / n, next[1] / n, next[2] / n] : v;

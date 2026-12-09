@@ -4,6 +4,7 @@
  */
 import { type OrientationOptions, type PoseHint } from './orientation.js';
 import { type StreamDifference } from './diagnostics.js';
+import { type CalibrationSuspect } from './calibration.js';
 export type HeadingStatus = 'off' | 'unsupported' | 'insecure' | 'requesting' | 'denied' | 'waiting' | 'ok' | 'pose' | 'stale' | 'missing' | 'no-north';
 export type HeadingState = {
     status: HeadingStatus;
@@ -36,12 +37,21 @@ export type HeadingTiming = {
 export type HeadingDiagnostics = StreamDifference & {
     /** iOS: the learned offset between the relative angle and north, in degrees, or null. */
     iosOffset: number | null;
+    /**
+     * Android: the compass seems uncalibrated or disturbed (F-023), with when it began (ms since
+     * the page loaded) and why. Measured only: nothing is shown to players and the heading is
+     * not changed. Null when not suspected, on iPhone and when diagnostics are off.
+     */
+    calibrationSuspect: CalibrationSuspect | null;
 };
+/** Called when the calibration suspicion starts, changes reason or ends (diagnostics only). */
+export type SuspectListener = (now: CalibrationSuspect | null, before: CalibrationSuspect | null) => void;
 export type SampleLog = (entry: Record<string, unknown>) => void;
 export declare function needsMotionPermission(): boolean;
 export declare class HeadingController {
     private readonly onChange;
     private readonly log?;
+    private readonly onSuspect?;
     state: HeadingState;
     private tracker;
     private readonly staleMs;
@@ -61,7 +71,10 @@ export declare class HeadingController {
     /** Diagnostics only: never feeds the reported heading. */
     private readonly comparison;
     private readonly estimator;
-    constructor(options: OrientationOptions, timing: HeadingTiming, onChange: () => void, log?: SampleLog | undefined);
+    /** Diagnostics only (F-023): never feeds the reported heading or `needsCalibration`. */
+    private readonly suspicion;
+    private suspect;
+    constructor(options: OrientationOptions, timing: HeadingTiming, onChange: () => void, log?: SampleLog | undefined, onSuspect?: SuspectListener | undefined);
     /**
      * Start, asking for permission where the browser requires it.
      * MUST be called synchronously inside a tap/click handler (iOS requirement).
@@ -86,6 +99,10 @@ export declare class HeadingController {
     /** Android fallback when orientation events stay silent: the Generic Sensor API. */
     private startSensor;
     private accept;
+    /** F-023: one reading for the calibration suspicion, after each north-referenced sample. */
+    private noteSuspicion;
+    private clearSuspicion;
+    private setSuspect;
     private tick;
     private teardown;
     private onVisibility;

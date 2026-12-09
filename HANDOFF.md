@@ -72,6 +72,7 @@ These are the project rules (linked from AGENTS.md).
 - Player-facing texts live in `src/texts.ts` (English and Swedish). Keep both languages complete; a unit test checks that.
 - Anything on screen that rotates with a heading uses `continuousAngle()` (B-009).
 - No runtime dependencies.
+- New features can be left out (D-017): every feature gets an option or its own export; one that shows something to players is off until the project turns it on; screens and helpers are only loaded if the project imports them (ES modules, `sideEffects: false`); no separate builds per project. Each feature has a row in the table in docs/INTEGRATION.md section 9.
 - `demo/vendor/network-kit` is a client-only copy of network-kit (test page only, never the library). Never edit it: fix network-kit first. Update it from a network-kit checkout at the wanted tag with `node scripts/vendor.mjs <geo-kit>/demo/vendor/network-kit --client-only`, then run the browser test. The test page's Playtest code is `demo/playtest.js` (test list, report summary, recorded rows) and `demo/field-stats.js` (measurements); never coordinates.
 - `npm run test:browser` needs the `playwright` package: where installs are blocked, link the global one (`ln -s "$(npm root -g)/playwright" node_modules/playwright`).
 
@@ -120,6 +121,8 @@ These are the project rules (linked from AGENTS.md).
 | `scripts/vendor.mjs` | Copies `dist/` into a project that keeps its own copy. |
 | `templates/update-geo-kit.yml` | Update proposals for projects with a copy (installed in the project). |
 | `src/accuracy.ts` | Heading accuracy estimate and `accuracyCone()` (F-022). |
+| `src/aim.ts` | Pointing at a target direction: `aimOffset()` and `AimMonitor` (F-024). |
+| `src/calibration.ts` | Suspected uncalibrated compass on Android, measured only (F-023). |
 | `demo/` | Test page. |
 | `demo/playtest.js`, `demo/field-stats.js` | Playtest on the test page: test list, summary measured on the phone, recorded rows (F-017). |
 | `demo/vendor/network-kit/` | Client-only copy of network-kit (never edit). |

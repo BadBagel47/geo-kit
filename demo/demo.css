@@ -36,8 +36,22 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .pitch { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .75rem; color: var(--muted); }
 .pitch-scale { position: relative; width: 22px; margin: 0 auto; height: 150px; border: 2px solid var(--line); border-radius: 11px; background: linear-gradient(var(--card), var(--bg)); }
 .pitch-mark { position: absolute; left: -6px; right: -6px; top: 50%; height: 4px; margin-top: -2px; background: var(--accent); border-radius: 2px; }
+.sky-form { grid-template-columns: 1fr 1fr; align-items: end; margin-bottom: 10px; }
+.sky-form button { grid-column: 1 / -1; }
+input[type=number] { font: inherit; min-height: 42px; width: 100%; min-width: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 6px 12px; }
+.sky { display: flex; gap: 14px; align-items: center; }
+.sky-dial { position: relative; flex: none; width: 84px; height: 84px; border-radius: 50%; border: 2px solid var(--line); }
+.sky-arrow { position: absolute; inset: 6px; transition: transform .12s linear; }
+.sky-arrow::before { content: ""; position: absolute; left: 50%; top: 0; margin-left: -9px; border: 9px solid transparent; border-bottom: 26px solid var(--accent); border-top: 0; }
+.sky-dot { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2px solid var(--muted); }
+.sky-dial[data-on=yes] { border-color: var(--accent); }
+.sky-dial[data-on=yes] .sky-arrow { display: none; }
+.sky-dial[data-on=yes] .sky-dot { width: 40px; height: 40px; margin: -20px; border-color: var(--accent); background: var(--accent); }
+.sky-text { min-width: 0; }
+.sky-hint { margin: 0 0 2px; font-weight: 700; font-size: 1.1rem; }
+.sky-text .hint { margin: 0; }
 .readout { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 14px; margin: 0; }
 .readout div { min-width: 0; }
 .readout dt { font-size: .78rem; color: var(--muted); }
 .readout dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-@media (prefers-reduced-motion: reduce) { .rose, .target { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rose, .target, .sky-arrow { transition: none; } }

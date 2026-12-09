@@ -185,6 +185,123 @@ try {
     await page.context().close();
   });
 
+  await check('sky target: guidance left/right and up/down, on target within 5° for 1 s (F-024)', async () => {
+    const page = await open('mode=aim-pitch&sim=1&north=magnetic');
+    await page.evaluate(() => localStorage.removeItem('geo-kit-demo-sky-target'));
+    await page.getByRole('button', { name: 'Allow and start' }).click();
+    await slider(page, 'beta', 120);
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Up/down"]')?.textContent === '30°');
+    assert.ok(await page.locator('#sky-guide').isHidden(), 'no guidance without a target');
+    await page.getByRole('button', { name: 'Target where I point' }).click();
+    assert.equal(await value(page, 'Sky target'), '0°, 30° up');
+    await page.waitForFunction(() => document.querySelector('dd[data-key="On target"]')?.textContent === 'yes', null, { timeout: 5000 });
+    assert.equal(await page.locator('#sky-hint').textContent(), 'On target');
+    await page.locator('#sky-panel').screenshot({ path: join(shots, 'sky-on-target.png') });
+    // Look away: 40° to the left and 20° lower. The target is then up and to the right.
+    await slider(page, 'alpha', 40);
+    await slider(page, 'beta', 100);
+    await page.waitForFunction(() => document.querySelector('#sky-hint')?.textContent === 'Turn right 40°, tilt up 20°');
+    assert.equal(await value(page, 'On target'), 'no');
+    assert.match(await page.locator('#sky-detail').textContent(), /^4\d(\.\d)?° off · on target: no$/);
+    const arrow = Number(await page.locator('#sky-arrow').getAttribute('data-angle'));
+    assert.ok(arrow > 45 && arrow < 80, `the arrow points up and to the right: ${arrow}°`);
+    await page.locator('#sky-panel').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, 'sky-guidance.png') });
+    // The other side, across north: the target is to the left and lower.
+    await slider(page, 'alpha', 350);
+    await slider(page, 'beta', 135);
+    await page.waitForFunction(() => document.querySelector('#sky-hint')?.textContent === 'Turn left 10°, tilt down 15°');
+    // Back again: on target only after it has been held.
+    await slider(page, 'alpha', 2);
+    await slider(page, 'beta', 121);
+    await page.waitForFunction(() => document.querySelector('#sky-detail')?.textContent?.endsWith('on target: no') && parseFloat(document.querySelector('#sky-detail').textContent) < 5);
+    await page.waitForFunction(() => document.querySelector('dd[data-key="On target"]')?.textContent === 'yes', null, { timeout: 5000 });
+    // The target survives a reload (it is a direction, not a position), also with adaptive smoothing.
+    await page.goto(base + '?mode=aim-pitch&sim=1&north=magnetic&smooth=adaptive');
+    assert.equal(await page.evaluate(() => window.geoKit.exportReport().options.smoothing), 'adaptive');
+    assert.equal(await page.locator('#setup select[name=smooth]').inputValue(), 'adaptive');
+    await page.getByRole('button', { name: 'Allow and start' }).click();
+    await slider(page, 'beta', 120);
+    await page.waitForFunction(() => document.querySelector('dd[data-key="On target"]')?.textContent === 'yes', null, { timeout: 8000 });
+    // A typed target: compass direction and height.
+    await page.locator('#sky-form input[name=heading]').fill('90');
+    await page.locator('#sky-form input[name=pitch]').fill('-10');
+    await page.getByRole('button', { name: 'Set target' }).click();
+    assert.equal(await value(page, 'Sky target'), '90°, 10° down');
+    await page.waitForFunction(() => document.querySelector('#sky-hint')?.textContent === 'Turn right 90°, tilt down 40°');
+    await slider(page, 'alpha', 270);
+    await slider(page, 'beta', 80);
+    await page.waitForFunction(() => document.querySelector('dd[data-key="On target"]')?.textContent === 'yes', null, { timeout: 8000 });
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.ok(await page.locator('#sky-guide').isHidden());
+    assert.equal(await page.evaluate(() => localStorage.getItem('geo-kit-demo-sky-target')), null);
+    await page.context().close();
+
+    // Without up/down the target is a compass direction only.
+    const flat = await open('mode=map&sim=1&north=magnetic');
+    await flat.evaluate(() => localStorage.removeItem('geo-kit-demo-sky-target'));
+    await flat.getByRole('button', { name: 'Allow and start' }).click();
+    await flat.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('0°'));
+    assert.ok(await flat.locator('#sky-form input[name=pitch]').isDisabled());
+    await flat.getByRole('button', { name: 'Target where I point' }).click();
+    assert.equal(await value(flat, 'Sky target'), '0°');
+    await slider(flat, 'alpha', 340);
+    await flat.waitForFunction(() => document.querySelector('#sky-hint')?.textContent === 'Turn left 20°');
+    await flat.context().close();
+  });
+
+  await check('calibration suspicion: measured and recorded, nothing shown to the player (F-023)', async () => {
+    const page = await open('mode=map&sim=1&north=magnetic');
+    await page.getByRole('button', { name: 'Allow and start' }).click();
+    await page.locator('.gk-overlay').waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('0°'));
+    // Still for a full window, then the compass swings 30° while the gyro stream stays put.
+    await page.waitForTimeout(5500);
+    assert.equal(await page.locator('dd[data-key="Calibration suspect"]').count(), 0);
+    await slider(page, 'disturb', 30);
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Calibration suspect"]')?.textContent?.startsWith('offset-drift'), null, { timeout: 10000 });
+    const state = await page.evaluate(() => window.geoKit.getState());
+    assert.equal(state.compass.needsCalibration, false, 'phase 1: the calibration flag is untouched');
+    assert.equal(await page.locator('.gk-bar').count(), 0, 'no status bar');
+    assert.equal(await page.locator('.gk-overlay').count(), 0, 'no screen');
+    await page.locator('.readout').screenshot({ path: join(shots, 'calibration-suspect.png') });
+    const report = await page.evaluate(() => window.geoKit.exportReport());
+    assert.equal(report.diagnostics.calibrationSuspect.reason, 'offset-drift');
+    assert.ok(report.transitions.some(t => t.what === 'calibrationSuspect' && t.to === 'offset-drift'), 'in the transitions');
+    assert.ok(report.windows.some(w => w.reason === 'calibration-suspect:offset-drift'), 'a frozen window');
+    assert.ok(report.trace.columns.includes('calSuspect'));
+    assert.ok(!JSON.stringify(report).includes('59.85') && !JSON.stringify(report).includes('17.63'), 'no coordinates in the report');
+    // It ends when the two streams agree again for a while.
+    await page.waitForFunction(() => window.geoKit.getDiagnostics().calibrationSuspect === null, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.geoKit.exportReport().transitions.some(t => t.what === 'calibrationSuspect' && t.to === null));
+    // A compass that wavers widely while the phone is still: the weaker signal.
+    await slider(page, 'noise', 40);
+    await page.waitForFunction(() => window.geoKit.getDiagnostics().calibrationSuspect?.reason === 'wide-accuracy', null, { timeout: 20000 });
+    assert.equal(await page.evaluate(() => window.geoKit.getState().compass.needsCalibration), false);
+    assert.equal(await page.locator('.gk-bar').count(), 0);
+    await page.context().close();
+
+    // With diagnostics off it is not measured at all.
+    const off = await open('mode=map&sim=1&north=magnetic');
+    await off.getByRole('button', { name: 'Allow and start' }).click();
+    const result = await off.evaluate(async () => {
+      const { GeoKit } = await import('../dist/index.js');
+      const kit = new GeoKit({ heading: 'map', location: false, diagnostics: false });
+      kit.start();
+      window.geoKitSim.disturb = 0;
+      await new Promise(resolve => setTimeout(resolve, 5500));
+      window.geoKitSim.disturb = 30;
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      const out = { heading: kit.getState().direction.heading, suspect: kit.getDiagnostics().calibrationSuspect, main: window.geoKit.getDiagnostics().calibrationSuspect?.reason ?? null };
+      kit.destroy();
+      return out;
+    });
+    assert.equal(result.suspect, null);
+    assert.equal(result.main, 'offset-drift', 'the page\'s own kit, with diagnostics, did measure it');
+    assert.ok(Math.abs(result.heading - 330) < 2, `the heading still follows the compass: ${result.heading}`);
+    await off.context().close();
+  });
+
   await check('report: session trace, stream offset for diagnostics only, no coordinates', async () => {
     const page = await open('mode=aim-pitch&sim=1&north=magnetic');
     await page.getByRole('button', { name: 'Allow and start' }).click();
@@ -264,6 +381,9 @@ try {
     await page.waitForTimeout(3500);
     await page.getByRole('button', { name: 'Something looks wrong' }).click();
     await page.waitForTimeout(500);
+    // A sky target, held: in the summary as a direction and "on target".
+    await page.getByRole('button', { name: 'Target where I point' }).click();
+    await page.waitForFunction(() => document.querySelector('dd[data-key="On target"]')?.textContent === 'yes', null, { timeout: 5000 });
     await page.evaluate(async () => {
       const { panel, recorder } = window.geoKitPlaytest;
       panel.open('GK-4');
@@ -281,10 +401,16 @@ try {
     assert.equal(game.now.accuracySource, 'estimated', 'the cone is in the summary');
     assert.ok(game.measured.settledCount >= 1 && game.settles.length >= 1, `settling measured: ${JSON.stringify(game.settles)}`);
     assert.ok(game.changes.some(c => c.includes('compass')), 'state changes listed');
+    assert.equal(game.geoKit.smoothing, 'fixed');
+    assert.deepEqual([game.now.skyTarget, game.now.onTarget, game.now.targetFound], ['248°', true, 1], 'the sky target is in the summary (F-024)');
+    assert.ok(game.now.aimAngle < 5, `degrees off: ${game.now.aimAngle}`);
+    assert.equal(game.now.calibrationSuspect, null, 'the calibration suspicion is in the summary (F-023)');
+    assert.deepEqual([game.measured.calSuspectCount, game.measured.calSuspectS, game.measured.calSuspectLongestS], [0, 0, 0]);
     assert.ok(game.frozenWindows.some(w => w.includes('marked')), `frozen windows listed: ${JSON.stringify(game.frozenWindows)}`);
     assert.ok(JSON.stringify(game).length < 8000, 'the summary is small');
     const rows = sent.batches.flatMap(b => JSON.parse(b).events).filter(e => e.k === 'row');
     assert.ok(rows.length >= 3, 'the session outline is recorded, about a row a second');
+    assert.ok(rows.every(e => JSON.stringify(e).includes('"cs":null') && JSON.stringify(e).includes('"on":')), 'rows carry the calibration suspicion');
     assert.ok(sent.batches.flatMap(b => JSON.parse(b).events).some(e => e.k === 'mark'), 'the marked moment is recorded');
     const everything = sent.reports.join('') + sent.batches.join('');
     assert.ok(!everything.includes('59.85') && !everything.includes('17.63'), 'no coordinates sent');

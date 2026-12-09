@@ -4,7 +4,7 @@
  */
 import { type HeadingDiagnostics, type HeadingState, type HeadingTiming } from './heading.js';
 import { type LocationOptions, type LocationState } from './location.js';
-import type { PointingMode } from './orientation.js';
+import type { PointingMode, SmoothingMode } from './orientation.js';
 export type GeoKitOptions = {
     /** Use GPS. Default true. */
     location?: boolean | LocationOptions;
@@ -12,8 +12,13 @@ export type GeoKitOptions = {
     heading?: false | PointingMode;
     /** Aim mode: also report up/down (pitch). Default false. */
     pitch?: boolean;
-    /** Smoothing of the direction in ms. Default 150. */
+    /** Smoothing of the direction in ms. Default 150. Not used with `smoothing: 'adaptive'`. */
     smoothingMs?: number;
+    /**
+     * "fixed" (default) or "adaptive" (F-024): steadier while the phone is held still, quick
+     * when it turns. Meant for games where the player aims at things.
+     */
+    smoothing?: SmoothingMode;
     /** Use the GPS direction of travel when the compass is not available (map mode default true, aim false). */
     courseFallback?: boolean;
     /**
@@ -24,7 +29,10 @@ export type GeoKitOptions = {
     /** Start automatically on load when location is already allowed. Default true. */
     autoStart?: boolean;
     headingTiming?: HeadingTiming;
-    /** Keep a diagnostic log for exportReport(). Default true (no coordinates are logged). */
+    /**
+     * Keep a diagnostic log for exportReport(), compare the two orientation streams and measure
+     * a suspected uncalibrated compass (F-023). Default true (no coordinates are logged).
+     */
     diagnostics?: boolean;
 };
 export type DeviceInfo = {
@@ -102,7 +110,8 @@ export declare class GeoKit {
     destroy(): void;
     /**
      * Live diagnostic values (difference between the browser's two orientation streams, iOS
-     * offset). For test pages and bug hunting; never needed for game logic.
+     * offset, suspected uncalibrated compass). For test pages and bug hunting; never needed
+     * for game logic.
      */
     getDiagnostics(): HeadingDiagnostics | null;
     /** Treat the direction the phone points now as north. Returns false if no heading yet. */
@@ -130,6 +139,8 @@ export declare class GeoKit {
     private compute;
     /** Feed the session trace: heading changes and state transitions. */
     private noteChange;
+    /** F-023: the suspicion starting or ending goes into the report. Nothing is shown to players. */
+    private noteSuspect;
     private useTrueNorth;
     /** Recompute the declination for the first fix and after moving more than 5 km. */
     private updateDeclination;

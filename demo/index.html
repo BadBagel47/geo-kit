@@ -51,6 +51,12 @@
           <option value="magnetic">Magnetic north (raw compass)</option>
         </select>
       </label>
+      <label>Smoothing
+        <select name="smooth">
+          <option value="fixed">Fixed (default)</option>
+          <option value="adaptive">Adaptive (steadier when held still)</option>
+        </select>
+      </label>
       <label class="check"><input type="checkbox" name="require"> Compass required</label>
       <label class="check"><input type="checkbox" name="sim"> Simulated sensors (for computers)</label>
       <p class="hint">Changing the setup reloads the page.</p>
@@ -86,6 +92,27 @@
     </div>
   </section>
 
+  <section class="panel" id="sky-panel" aria-labelledby="sky-title">
+    <h2 id="sky-title">Sky target</h2>
+    <p class="hint">Aim the back of the phone at something (a treetop, a roof edge, the moon) and save that direction, or type one. Look away, then follow the arrow back. “On target” means within 5° for 1 second. Use “Aim with up/down” for targets above or below the horizon.</p>
+    <div class="buttons">
+      <button type="button" id="sky-here">Target where I point</button>
+      <button type="button" id="sky-clear">Clear</button>
+    </div>
+    <form id="sky-form" class="sky-form">
+      <label>Direction (0–359) <input type="number" name="heading" min="0" max="359" step="1" inputmode="numeric" required></label>
+      <label>Height (−90…90) <input type="number" name="pitch" min="-90" max="90" step="1" inputmode="numeric"></label>
+      <button type="submit">Set target</button>
+    </form>
+    <div class="sky" id="sky-guide" hidden>
+      <div class="sky-dial" id="sky-dial" aria-hidden="true"><div class="sky-arrow" id="sky-arrow"></div><div class="sky-dot"></div></div>
+      <div class="sky-text">
+        <p class="sky-hint" id="sky-hint" role="status"></p>
+        <p class="hint" id="sky-detail"></p>
+      </div>
+    </div>
+  </section>
+
   <section class="panel" aria-labelledby="tools-title">
     <h2 id="tools-title">Tools</h2>
     <div class="buttons">
@@ -115,6 +142,7 @@
     <label>Gamma (tilt sideways) <input type="range" name="gamma" min="-90" max="90" value="0"></label>
     <label>Relative stream offset <input type="range" name="relOffset" min="0" max="359" value="50"></label>
     <label>Compass noise (°) <input type="range" name="noise" min="0" max="40" value="0"></label>
+    <label>Compass disturbance (°, compass only) <input type="range" name="disturb" min="0" max="90" value="0"></label>
     <label>GPS accuracy (m) <input type="range" name="accuracy" min="2" max="1500" value="6"></label>
     <label>Walk north (m) <input type="range" name="north" min="-200" max="200" value="0"></label>
     <div class="buttons">

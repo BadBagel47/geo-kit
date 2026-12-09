@@ -5,7 +5,8 @@
 import { HeadingController, type HeadingDiagnostics, type HeadingState, type HeadingTiming, needsMotionPermission } from './heading.js';
 import { FrozenWindows, SessionTrace, type TraceValue } from './diagnostics.js';
 import { LocationController, type LocationOptions, type LocationState } from './location.js';
-import type { PointingMode } from './orientation.js';
+import type { PointingMode, SmoothingMode } from './orientation.js';
+import type { CalibrationSuspect } from './calibration.js';
 import { magneticDeclination } from './wmm.js';
 import { angleDelta, distanceMeters, normalizeDegrees } from './math.js';
 import { ACCURACY_MAX_DEGREES } from './accuracy.js';
@@ -20,8 +21,13 @@ export type GeoKitOptions = {
   heading?: false | PointingMode;
   /** Aim mode: also report up/down (pitch). Default false. */
   pitch?: boolean;
-  /** Smoothing of the direction in ms. Default 150. */
+  /** Smoothing of the direction in ms. Default 150. Not used with `smoothing: 'adaptive'`. */
   smoothingMs?: number;
+  /**
+   * "fixed" (default) or "adaptive" (F-024): steadier while the phone is held still, quick
+   * when it turns. Meant for games where the player aims at things.
+   */
+  smoothing?: SmoothingMode;
   /** Use the GPS direction of travel when the compass is not available (map mode default true, aim false). */
   courseFallback?: boolean;
   /**
@@ -32,7 +38,10 @@ export type GeoKitOptions = {
   /** Start automatically on load when location is already allowed. Default true. */
   autoStart?: boolean;
   headingTiming?: HeadingTiming;
-  /** Keep a diagnostic log for exportReport(). Default true (no coordinates are logged). */
+  /**
+   * Keep a diagnostic log for exportReport(), compare the two orientation streams and measure
+   * a suspected uncalibrated compass (F-023). Default true (no coordinates are logged).
+   */
   diagnostics?: boolean;
 };
 
@@ -131,7 +140,10 @@ export class GeoKit {
     const locOptions = typeof options.location === 'object' ? options.location : {};
     this.loc = options.location === false ? null : new LocationController(locOptions, onChange, record);
     const mode = options.heading || null;
-    this.head = mode ? new HeadingController({ mode, pitch: options.pitch, smoothingMs: options.smoothingMs }, options.headingTiming ?? {}, onChange, record) : null;
+    this.head = mode ? new HeadingController(
+      { mode, pitch: options.pitch, smoothingMs: options.smoothingMs, smoothing: options.smoothing }, options.headingTiming ?? {}, onChange, record,
+      this.logEnabled ? (now, before) => this.noteSuspect(now, before) : undefined,
+    ) : null;
     this.courseFallback = options.courseFallback ?? mode === 'map';
     this.state = this.compute();
     if (options.autoStart !== false && this.loc) void this.tryAutoStart();
@@ -168,7 +180,8 @@ export class GeoKit {
 
   /**
    * Live diagnostic values (difference between the browser's two orientation streams, iOS
-   * offset). For test pages and bug hunting; never needed for game logic.
+   * offset, suspected uncalibrated compass). For test pages and bug hunting; never needed
+   * for game logic.
    */
   getDiagnostics(): HeadingDiagnostics | null { return this.head ? this.head.diagnostics() : null; }
 
@@ -265,6 +278,7 @@ export class GeoKit {
         relOffset: diag?.offset ?? null,
         relPitch: diag?.pitchDifference ?? null,
         iosOffset: diag?.iosOffset ?? null,
+        calSuspect: diag?.calibrationSuspect?.reason ?? null,
       };
     });
   }
@@ -327,6 +341,13 @@ export class GeoKit {
       const step = Math.abs(angleDelta(was.heading, is.heading));
       if (step >= LARGE_STEP_DEGREES) this.freeze(`heading-step ${Math.round(step)}°`);
     }
+  }
+
+  /** F-023: the suspicion starting or ending goes into the report. Nothing is shown to players. */
+  private noteSuspect(now: CalibrationSuspect | null, before: CalibrationSuspect | null): void {
+    const t = typeof performance === 'undefined' ? 0 : performance.now();
+    this.trace?.transition(t, 'calibrationSuspect', before?.reason ?? null, now?.reason ?? null);
+    if (now && !before) this.freeze(`calibration-suspect:${now.reason}`);
   }
 
   private useTrueNorth(): boolean { return this.options.trueNorth !== false; }

@@ -111,13 +111,28 @@ export const ITEMS = [
     ),
     ask: ['Ändrades Heading nära metallen? Hur mycket?', 'Blev konen bredare nära metallen?', 'Blev den smal igen efteråt?'],
   },
+  {
+    id: 'GK-9', title: 'Himmelsmål: sikta, tappa, hitta igen', where,
+    links: [['Öppna med upp och ner', './?mode=aim-pitch&lang=sv'], ['Samma, med adaptiv utjämning', './?mode=aim-pitch&lang=sv&smooth=adaptive']],
+    steps: steg(
+      outdoors,
+      'Starta med den första länken och sikta med baksidan mot något högt upp: en trädtopp, en takkant eller månen.',
+      'Håll still och tryck Target where I point under Sky target.',
+      'Titta bort: vrid dig ett halvt varv och sänk telefonen.',
+      'Följ pilen och texten (Turn left/right, tilt up/down) tillbaka tills det står On target.',
+      'Titta var telefonen siktar när On target kommer, jämfört med det du siktade på.',
+      'Håll still på målet i 10 sekunder och se hur mycket riktningen darrar.',
+      'Öppna den andra länken (adaptiv utjämning; målet finns kvar) och gör om det.',
+    ),
+    ask: ['Ledde pilen åt rätt håll hela vägen, både i sidled och i höjd?', 'Kom On target på rätt ställe? Hur många grader fel, ungefär?', 'Blinkade On target mellan yes och no när du höll still?', 'Var riktningen stadigare med adaptiv utjämning? Kändes den seg när du vred dig?'],
+  },
 ];
 
 /**
  * Starts Playtest and the Recorder when this browser has a tester link. Returns a function
  * that marks a problem in the recording, or null when Playtest is not running.
  */
-export async function startGeoKitPlaytest({ kit, setup, version }) {
+export async function startGeoKitPlaytest({ kit, setup, version, sky = () => null }) {
   // The light entry loads nothing more without a tester link.
   if (!hasTesterLink()) return null;
   const stats = new FieldStats(performance.now());
@@ -134,8 +149,9 @@ export async function startGeoKitPlaytest({ kit, setup, version }) {
     context: () => {
       const s = kit.getState();
       const report = kit.exportReport();
+      const skyNow = sky();
       return {
-        geoKit: { version, mode: setup.mode, north: setup.north, lang: setup.lang, simulated: setup.sim },
+        geoKit: { version, mode: setup.mode, north: setup.north, lang: setup.lang, smoothing: setup.smooth, simulated: setup.sim },
         now: {
           location: s.location?.status ?? null,
           gpsAccuracy: s.location?.fix ? Math.round(s.location.fix.accuracy) : null,
@@ -149,6 +165,14 @@ export async function startGeoKitPlaytest({ kit, setup, version }) {
           accuracySource: s.direction.accuracySource,
           calibration: s.compass?.needsCalibration ?? null,
           aligned: s.compass?.aligned ?? null,
+          // F-023: measured only, nothing is shown to players.
+          calibrationSuspect: kit.getDiagnostics()?.calibrationSuspect?.reason ?? null,
+          // F-024: the sky target as "direction, height", whether the phone is on it, degrees off
+          // and how many times it was found.
+          skyTarget: skyNow?.target ?? null,
+          onTarget: skyNow?.onTarget ?? null,
+          aimAngle: skyNow?.angle ?? null,
+          targetFound: skyNow?.found ?? null,
         },
         ...stats.summary(performance.now()),
         frozenWindows: (report.windows ?? []).map(w => `${Math.round(w.t / 100) / 10} s ${w.reason}${w.also.length ? ` (+${w.also.length} more)` : ''}, ${w.before.length}+${w.after.length} readings`),
@@ -170,6 +194,9 @@ export async function startGeoKitPlaytest({ kit, setup, version }) {
         h: s.direction.heading,
         p: s.direction.pitch,
         off: d?.offset ?? null,
+        cs: d?.calibrationSuspect?.reason ?? null,
+        on: sky()?.onTarget ?? null,
+        ang: sky()?.angle ?? null,
         hidden: document.hidden,
       });
     }, 1000);

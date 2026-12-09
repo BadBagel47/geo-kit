@@ -1,7 +1,7 @@
 // Unit tests for the pure parts. Run with: npm test (builds first, then node --test).
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { GeoKit, HeadingAccuracyEstimator, accuracyCone, OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, FrozenWindows, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, fill } from '../dist/index.js';
+import { GeoKit, aimOffset, AimMonitor, adaptiveSmoothingMs, CalibrationSuspicion, HeadingAccuracyEstimator, accuracyCone, OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, FrozenWindows, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, fill } from '../dist/index.js';
 import { matrixFromEuler } from '../dist/math.js';
 import { magneticDeclination, decimalYear } from '../dist/wmm.js';
 
@@ -526,4 +526,242 @@ test('direction accuracy: estimated on Android, reported on iPhone, widest when 
     assert.deepEqual([iphone.getState().direction.accuracy, iphone.getState().direction.accuracySource], [45, 'estimated'], 'uncalibrated iPhone: at least 45°');
     iphone.destroy();
   } finally { b.restore(); }
+});
+
+test('aim offset: left/right, up/down and the angle between two directions (F-024)', () => {
+  assert.deepEqual(aimOffset({ heading: 350, pitch: null }, { heading: 10 }), { right: 20, up: null, angle: 20 });
+  assert.deepEqual(aimOffset({ heading: 1 }, { heading: 359 }), { right: -2, up: null, angle: 2 }, 'the short way across north');
+  assert.equal(aimOffset({ heading: null, pitch: 10 }, { heading: 10, pitch: 10 }), null, 'no heading, no answer');
+  const level = aimOffset({ heading: 100, pitch: 0 }, { heading: 110, pitch: 0 });
+  assert.ok(Math.abs(level.angle - 10) < 1e-9 && level.right === 10 && level.up === 0);
+  const higher = aimOffset({ heading: 100, pitch: 10 }, { heading: 100, pitch: 35 });
+  assert.ok(Math.abs(higher.angle - 25) < 1e-9 && higher.right === 0 && higher.up === 25, 'aim higher');
+  assert.equal(aimOffset({ heading: 100, pitch: 10 }, { heading: 100, pitch: -20 }).up, -30, 'aim lower');
+  // Near straight up a large compass difference is a small angle.
+  const zenith = aimOffset({ heading: 0, pitch: 88 }, { heading: 90, pitch: 88 });
+  assert.equal(zenith.right, 90);
+  assert.ok(zenith.angle > 2.7 && zenith.angle < 2.9, `angle near the zenith was ${zenith.angle}`);
+  assert.ok(Math.abs(aimOffset({ heading: 0, pitch: 80 }, { heading: 180, pitch: 80 }).angle - 20) < 1e-9, 'over the top');
+  assert.ok(aimOffset({ heading: 42, pitch: 17 }, { heading: 42, pitch: 17 }).angle < 1e-6);
+  // A target with a height, but a mode without pitch: by compass direction only.
+  assert.deepEqual(aimOffset({ heading: 90, pitch: null }, { heading: 80, pitch: 40 }), { right: -10, up: null, angle: 10 });
+});
+
+test('aim monitor: on target after a held second, with hysteresis at the edge (F-024)', () => {
+  const m = new AimMonitor({ target: { heading: 0, pitch: 30 } });
+  const at = (heading, pitch, t) => m.update({ heading, pitch }, t);
+  assert.equal(at(40, 30, 0).onTarget, false);
+  let r = at(2, 31, 100);
+  assert.equal(r.onTarget, false, 'within 5° but not yet for a second');
+  assert.ok(r.right < 0 && r.up < 0 && r.angle < 5);
+  assert.equal(at(1, 30, 600).onTarget, false);
+  r = at(359, 30, 1100);
+  assert.deepEqual([r.onTarget, r.entered], [true, true], 'held for 1 s');
+  assert.equal(at(359, 30, 1200).entered, false, 'entered only once');
+  // Noise at the edge: 6° and 7.5° are inside tolerance + exit margin (8°).
+  for (const [h, t] of [[6, 1300], [354, 1400], [7.5, 1500]]) assert.equal(at(h, 30, t).onTarget, true, `still on target at ${h}°`);
+  r = at(10, 30, 1600); // 8.7° on the sphere at this height
+  assert.deepEqual([r.onTarget, r.exited], [false, true]);
+  // Passing through the target without stopping is not enough, and leaving restarts the second.
+  assert.equal(at(3, 30, 1700).onTarget, false);
+  assert.equal(at(6, 30, 2400).onTarget, false);
+  assert.equal(at(3, 30, 2500).onTarget, false);
+  assert.equal(at(3, 30, 3400).onTarget, false, '0.9 s since it came back');
+  assert.equal(at(3, 30, 3500).onTarget, true);
+  r = m.update({ heading: null, pitch: null }, 3600);
+  assert.deepEqual([r.onTarget, r.exited, r.angle], [false, true, null], 'a lost heading is off target');
+  assert.equal(m.isOnTarget, false);
+});
+
+test('aim monitor: own tolerance and hold time, and heading-only targets (F-024)', () => {
+  const m = new AimMonitor({ target: { heading: 200 }, tolerance: 10, holdMs: 0, exitMargin: 0 });
+  const r = m.update({ heading: 191, pitch: 50 }, 0);
+  assert.deepEqual([r.onTarget, r.entered, r.up, r.right], [true, true, null, 9], 'pitch is ignored without a target height');
+  assert.equal(m.update({ heading: 189 }, 10).onTarget, false);
+});
+
+test('adaptive smoothing: 900 ms at rest, 110 ms when turning, no step in between (F-024)', () => {
+  assert.equal(adaptiveSmoothingMs(0), 900);
+  assert.equal(adaptiveSmoothingMs(0.6), 900);
+  assert.ok(Math.abs(adaptiveSmoothingMs(5) - 110) < 1e-9 && Math.abs(adaptiveSmoothingMs(90) - 110) < 1e-9);
+  let previous = 900;
+  for (let d = 0.6; d <= 5; d += 0.01) { const ms = adaptiveSmoothingMs(d); assert.ok(ms <= previous && previous - ms < 20, `at ${d}°`); previous = ms; }
+});
+
+test('adaptive smoothing: steadier than fixed on small noise, still quick on a 90° turn (F-024)', () => {
+  const run = (options) => {
+    const t = new OrientationTracker({ mode: 'aim', pitch: true, ...options });
+    // Held still at heading 0°, 20° up, with ±1° sensor noise, 20 readings a second.
+    for (let time = 0; time < 2000; time += 50) t.pushEuler(euler(0, 110, 0), time);
+    let min = Infinity, max = -Infinity, pMin = Infinity, pMax = -Infinity;
+    for (let time = 2000; time < 8000; time += 50) {
+      const out = t.pushEuler(euler(noise(), 110 + noise(), 0), time);
+      const h = angleDelta(0, out.heading);
+      min = Math.min(min, h); max = Math.max(max, h); pMin = Math.min(pMin, out.pitch); pMax = Math.max(pMax, out.pitch);
+    }
+    // A quick quarter turn to the right (alpha falls), then still.
+    let after300 = null, out = null;
+    for (let time = 8000; time <= 10000; time += 50) {
+      out = t.pushEuler(euler(-90, 110, 0), time);
+      if (time === 8300) after300 = out.heading;
+    }
+    return { spread: max - min, pitchSpread: pMax - pMin, after300, final: out.heading };
+  };
+  const fixed = run({}), adaptive = run({ smoothing: 'adaptive' });
+  assert.ok(adaptive.spread < fixed.spread * 0.6, `heading wavers ${adaptive.spread}° adaptive, ${fixed.spread}° fixed`);
+  assert.ok(adaptive.pitchSpread < fixed.pitchSpread * 0.6, `pitch wavers ${adaptive.pitchSpread}° adaptive, ${fixed.pitchSpread}° fixed`);
+  assert.ok(adaptive.spread < 0.8, `adaptive spread ${adaptive.spread}°`);
+  assert.ok(Math.abs(angleDelta(90, adaptive.after300)) < 10, `0.3 s into the turn: ${adaptive.after300}°`);
+  close(adaptive.final, 90, 0.5, 'settled on the new direction');
+  close(fixed.final, 90, 0.5, 'fixed mode unchanged');
+});
+
+test('fixed smoothing is the default and unchanged by the new option (F-024, D-017)', () => {
+  const a = new OrientationTracker({ mode: 'map' }), b = new OrientationTracker({ mode: 'map', smoothing: 'fixed', smoothingMs: 150 });
+  for (let time = 0; time < 1000; time += 50) {
+    const alpha = time < 500 ? 0 : 40;
+    assert.equal(a.pushEuler(euler(alpha, 10, 0), time).heading, b.pushEuler(euler(alpha, 10, 0), time).heading);
+  }
+});
+
+const reading = (offset, relativeHeading, accuracyEstimate = 10, relativePitch = 0) => ({ offset, relativeHeading, relativePitch, accuracyEstimate });
+
+test('calibration suspicion: the compass moving under a steady gyro (F-023)', () => {
+  const c = new CalibrationSuspicion();
+  let out = null;
+  for (let t = 0; t <= 6000; t += 50) out = c.update(reading(50, 200), t);
+  assert.equal(out, null, 'still and steady: nothing');
+  // The offset moves 25° in two seconds while the relative stream stays put.
+  for (let t = 6050; t <= 9000; t += 50) out = c.update(reading(50 + Math.min(25, (t - 6000) / 80), 200), t);
+  assert.equal(out.reason, 'offset-drift');
+  assert.ok(out.since > 6500 && out.since < 9000, `began at ${out.since}`);
+  const since = out.since;
+  // It stays while the change is inside the window, then ends.
+  for (let t = 9050; t <= 10000; t += 50) out = c.update(reading(75, 200), t);
+  assert.equal(out?.since, since, 'one suspicion, not several');
+  for (let t = 10050; t <= 17000; t += 50) out = c.update(reading(75, 200), t);
+  assert.equal(out, null, 'steady again: it ends');
+});
+
+test('calibration suspicion: turning the phone or a wrapping offset is no signal (F-023)', () => {
+  const c = new CalibrationSuspicion();
+  // A turn: both streams follow, and the offset wobbles 15° from their different lag.
+  for (let t = 0; t <= 12000; t += 50) {
+    const turning = t > 6000 && t < 9000;
+    assert.equal(c.update(reading(50 + (turning ? 15 * Math.sin(t / 200) : 0), turning ? 200 + (t - 6000) / 20 : t <= 6000 ? 200 : 350), t), null, `at ${t}`);
+  }
+  // Tilting counts as moving too.
+  const tilt = new CalibrationSuspicion();
+  for (let t = 0; t <= 12000; t += 50) assert.equal(tilt.update(reading(50 + (t > 6000 ? 20 : 0), 200, 10, t > 5500 && t < 7000 ? (t - 5500) / 50 : t >= 7000 ? 30 : 0), t), null);
+  // An offset around 0°/360° is the same offset.
+  const wrap = new CalibrationSuspicion();
+  for (let t = 0; t <= 12000; t += 50) assert.equal(wrap.update(reading(t % 100 ? 359.6 : 0.4, 200), t), null);
+  // No relative stream (or too close to straight up): nothing can be judged.
+  const none = new CalibrationSuspicion();
+  for (let t = 0; t <= 12000; t += 50) assert.equal(none.update(reading(t > 6000 ? 90 : 50, null, 60), t), null);
+});
+
+test('calibration suspicion: a wide accuracy estimate for the whole window while still (F-023)', () => {
+  const c = new CalibrationSuspicion();
+  let out = null;
+  // A wavering compass: the offset jumps around (±20°) but does not move away.
+  for (let t = 0; t <= 4000; t += 50) out = c.update(reading(50 + 20 * noise(), 200, 35), t);
+  assert.equal(out, null, 'not yet a full window');
+  for (let t = 4050; t <= 8000; t += 50) out = c.update(reading(50 + 20 * noise(), 200, 35), t);
+  assert.equal(out?.reason, 'wide-accuracy', 'wavering alone is the weaker signal');
+  for (let t = 8050; t <= 11000; t += 50) out = c.update(reading(50, 200, 12), t);
+  assert.equal(out, null, 'narrow again: it ends');
+  // A short burst is not enough.
+  const burst = new CalibrationSuspicion();
+  for (let t = 0; t <= 12000; t += 50) assert.equal(burst.update(reading(50, 200, t > 6000 && t < 9000 ? 40 : 10), t), null);
+});
+
+test('calibration suspicion in GeoKit: recorded, never shown, never changes the heading (F-023)', () => {
+  const b = fakeBrowser();
+  try {
+    const kit = new GeoKit({ heading: 'map', location: false });
+    const plain = new GeoKit({ heading: 'map', location: false, diagnostics: false });
+    kit.start(); plain.start();
+    const same = () => assert.deepEqual(plain.getState().direction, kit.getState().direction, 'diagnostics never change the direction');
+    for (let i = 0; i < 140; i++) { b.relative(80, 10); b.absolute(30, 10); b.advance(50); same(); }
+    assert.equal(kit.getDiagnostics().calibrationSuspect, null);
+    // A magnet: the compass swings 30° while the gyro says the phone is still.
+    for (let i = 0; i < 60; i++) { b.relative(80, 10); b.absolute(30 + Math.min(30, i), 10); b.advance(50); same(); }
+    const suspect = kit.getDiagnostics().calibrationSuspect;
+    assert.equal(suspect?.reason, 'offset-drift');
+    assert.equal(plain.getDiagnostics().calibrationSuspect, null, 'inactive with diagnostics off');
+    assert.equal(kit.getState().compass.needsCalibration, false, 'phase 1: players see nothing');
+    assert.equal(getGuidance(kit.getState(), {}).bar, null);
+    assert.equal(kit.getState().compass.status, 'ok');
+    let report = kit.exportReport();
+    assert.equal(report.diagnostics.calibrationSuspect.since, suspect.since);
+    assert.ok(report.transitions.some(t => t.what === 'calibrationSuspect' && t.from === null && t.to === 'offset-drift'));
+    assert.ok(report.windows.some(w => w.reason === 'calibration-suspect:offset-drift'), 'a frozen window at its start');
+    assert.equal(report.trace.rows.at(-1)[report.trace.columns.indexOf('calSuspect')], 'offset-drift');
+    for (let i = 0; i < 200; i++) { b.relative(80, 10); b.absolute(60, 10); b.advance(50); same(); }
+    assert.equal(kit.getDiagnostics().calibrationSuspect, null, 'it ends when the streams agree again');
+    report = kit.exportReport();
+    assert.ok(report.transitions.some(t => t.what === 'calibrationSuspect' && t.to === null));
+    assert.equal(report.trace.rows.at(-1)[report.trace.columns.indexOf('calSuspect')], null);
+    // A wavering compass while still: the weaker signal.
+    for (let i = 0; i < 200; i++) { b.relative(80, 10); b.absolute(60 + 35 * noise(), 10); b.advance(50); same(); }
+    assert.equal(kit.getDiagnostics().calibrationSuspect?.reason, 'wide-accuracy');
+    assert.equal(kit.getState().compass.needsCalibration, false);
+    // A silent compass ends it.
+    b.advance(4000);
+    assert.equal(kit.getState().compass.status, 'stale');
+    assert.equal(kit.getDiagnostics().calibrationSuspect, null);
+    kit.destroy(); plain.destroy();
+  } finally { b.restore(); }
+});
+
+test('iPhone: no calibration suspicion, its own calibration flag is unchanged (F-023)', () => {
+  const b = fakeBrowser();
+  try {
+    const kit = new GeoKit({ heading: 'map', location: false });
+    kit.start();
+    const ios = (heading, accuracy) => globalThis.window.dispatchEvent(Object.assign(new Event('deviceorientation'),
+      { alpha: 70, beta: 10, gamma: 0, absolute: false, webkitCompassHeading: heading, webkitCompassAccuracy: accuracy }));
+    for (let i = 0; i < 300; i++) { ios(40 + 30 * noise(), 40); b.advance(50); }
+    assert.equal(kit.getDiagnostics().calibrationSuspect, null);
+    assert.equal(kit.getState().compass.needsCalibration, true);
+    kit.destroy();
+  } finally { b.restore(); }
+});
+
+test('GeoKit: adaptive smoothing is an option, off by default (F-024, D-017)', () => {
+  const b = fakeBrowser();
+  try {
+    const fixed = new GeoKit({ heading: 'aim', pitch: true, location: false });
+    const adaptive = new GeoKit({ heading: 'aim', pitch: true, location: false, smoothing: 'adaptive' });
+    fixed.start(); adaptive.start();
+    for (let i = 0; i < 40; i++) { b.absolute(0, 110); b.advance(50); }
+    const spread = { fixed: [Infinity, -Infinity], adaptive: [Infinity, -Infinity] };
+    for (let i = 0; i < 100; i++) {
+      b.absolute((360 + noise()) % 360, 110); b.advance(50);
+      for (const [name, kit] of [['fixed', fixed], ['adaptive', adaptive]]) {
+        const h = angleDelta(0, kit.getState().direction.heading);
+        spread[name] = [Math.min(spread[name][0], h), Math.max(spread[name][1], h)];
+      }
+    }
+    assert.ok(spread.adaptive[1] - spread.adaptive[0] <= (spread.fixed[1] - spread.fixed[0]) * 0.6, JSON.stringify(spread));
+    assert.equal(adaptive.exportReport().options.smoothing, 'adaptive');
+    fixed.destroy(); adaptive.destroy();
+  } finally { b.restore(); }
+});
+
+test('test page field stats: calibration suspicion counted with its longest time (F-023)', async () => {
+  const { FieldStats } = await import('../demo/field-stats.js');
+  const stats = new FieldStats(0);
+  const state = { compass: { status: 'ok', hint: null }, direction: { heading: 10, source: 'compass', north: 'magnetic', accuracy: 10 }, location: null };
+  const diag = (reason, since = 0) => ({ offset: 50, calibrationSuspect: reason && { since, reason } });
+  stats.update(0, state, diag(null));
+  stats.update(1000, state, diag('offset-drift', 1000));
+  stats.update(4000, state, diag('offset-drift', 1000));
+  stats.update(5000, state, diag(null));
+  stats.update(8000, state, diag('wide-accuracy', 8000));
+  const { measured, changes } = stats.summary(9500);
+  assert.deepEqual([measured.calSuspectCount, measured.calSuspectS, measured.calSuspectLongestS], [2, 5.5, 4], 'two times, one still going on');
+  assert.equal(measured.calSuspectReasons, 'offset-drift 1, wide-accuracy 1');
+  assert.ok(changes.includes('1 s calSuspect — → offset-drift') && changes.includes('5 s calSuspect offset-drift → —'), JSON.stringify(changes));
 });

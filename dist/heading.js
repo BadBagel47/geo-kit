@@ -6,6 +6,7 @@ import { OrientationTracker } from './orientation.js';
 import { normalizeDegrees } from './math.js';
 import { StreamComparison } from './diagnostics.js';
 import { HeadingAccuracyEstimator } from './accuracy.js';
+import { CalibrationSuspicion } from './calibration.js';
 const initial = () => ({
     status: 'off', heading: null, pitch: null, hint: null, accuracy: null, accuracyEstimate: null, needsCalibration: false,
     source: null, aligned: false, needsGesture: false,
@@ -18,9 +19,10 @@ const screenAngle = () => {
     return Number.isFinite(angle) ? angle : 0;
 };
 export class HeadingController {
-    constructor(options, timing, onChange, log) {
+    constructor(options, timing, onChange, log, onSuspect) {
         this.onChange = onChange;
         this.log = log;
+        this.onSuspect = onSuspect;
         this.state = initial();
         this.session = 0;
         this.running = false;
@@ -35,6 +37,7 @@ export class HeadingController {
         this.sensor = null;
         this.orientationSeenAt = 0;
         this.estimator = new HeadingAccuracyEstimator();
+        this.suspect = null;
         this.onVisibility = () => {
             if (typeof document === 'undefined' || document.hidden)
                 return;
@@ -46,6 +49,7 @@ export class HeadingController {
         };
         this.tracker = new OrientationTracker(options);
         this.comparison = new StreamComparison(options.mode);
+        this.suspicion = log ? new CalibrationSuspicion() : null;
         this.staleMs = timing.staleMs ?? 3000;
         this.missingMs = timing.missingMs ?? 8000;
         if (typeof document !== 'undefined')
@@ -108,6 +112,7 @@ export class HeadingController {
         this.teardown();
         this.running = false;
         this.tracker.reset();
+        this.clearSuspicion();
         this.state = { ...initial(), aligned: this.state.aligned };
         this.onChange();
     }
@@ -135,7 +140,7 @@ export class HeadingController {
     /** Values for the diagnostic report. Not used for the reported heading. */
     diagnostics() {
         const offset = this.tracker.getIosOffset();
-        return { ...this.comparison.get(), iosOffset: offset === null ? null : Math.round(offset * 10) / 10 };
+        return { ...this.comparison.get(), iosOffset: offset === null ? null : Math.round(offset * 10) / 10, calibrationSuspect: this.suspect && { ...this.suspect } };
     }
     /** The manual correction currently applied, in degrees. */
     getOffset() { return this.tracker.getUserOffset(); }
@@ -159,6 +164,7 @@ export class HeadingController {
         this.restarts = 0;
         this.comparison.reset();
         this.estimator.reset();
+        this.clearSuspicion();
         this.set({ status: 'waiting', needsGesture: false, source: null, accuracyEstimate: null });
         this.attach(session);
         this.timer = setInterval(() => this.tick(session), 1000);
@@ -190,6 +196,8 @@ export class HeadingController {
             this.log?.({ kind: 'orientation', type: raw.type, alpha: event.alpha, beta: event.beta, gamma: event.gamma, absolute, ios: hasIos ? event.webkitCompassHeading : undefined, iosAccuracy: event.webkitCompassAccuracy, heading: out?.heading, pitch: out?.pitch, valid: out?.valid, relOffset: this.comparison.get().offset ?? undefined });
             if (out)
                 this.accept(out, 'orientation');
+            if (this.suspicion && !hasIos)
+                this.noteSuspicion(out?.valid === true, performance.now());
         };
         window.addEventListener('deviceorientationabsolute', receive);
         window.addEventListener('deviceorientation', receive);
@@ -236,13 +244,35 @@ export class HeadingController {
             return;
         this.set({ status, heading, pitch, hint: out.hint, accuracy: out.accuracy, accuracyEstimate, needsCalibration: out.needsCalibration, source });
     }
+    /** F-023: one reading for the calibration suspicion, after each north-referenced sample. */
+    noteSuspicion(usable, now) {
+        const relative = usable ? this.comparison.relativePointing(now) : null;
+        this.setSuspect(this.suspicion.update({
+            offset: usable ? this.comparison.get().offset : null,
+            relativeHeading: relative?.heading ?? null, relativePitch: relative?.pitch ?? null,
+            accuracyEstimate: this.state.accuracyEstimate,
+        }, now));
+    }
+    clearSuspicion() {
+        this.suspicion?.reset();
+        this.setSuspect(null);
+    }
+    setSuspect(next) {
+        const before = this.suspect;
+        if (before?.since === next?.since && before?.reason === next?.reason)
+            return;
+        this.suspect = next;
+        this.onSuspect?.(next, before);
+    }
     tick(session) {
         if (session !== this.session || !this.running || document.hidden)
             return;
         const now = performance.now();
         if (this.everUsable) {
-            if (now - this.lastUsable > this.staleMs && this.state.status !== 'stale')
+            if (now - this.lastUsable > this.staleMs && this.state.status !== 'stale') {
+                this.clearSuspicion();
                 this.set({ status: 'stale' });
+            }
             return;
         }
         const silent = now - this.startedAt;

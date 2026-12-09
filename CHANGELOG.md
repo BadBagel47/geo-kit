@@ -8,6 +8,16 @@ What changed in each geo-kit release, and who it affects (D-016). Each release s
 
 The release workflow uses the section of a version as its release note, so write it before raising the version.
 
+## v0.7.0 – 2026-12-09
+
+New feature (old code keeps working).
+
+- Pointing at a target direction, e.g. in the sky or on the ground (F-024): `aimOffset(direction, target)` gives how far the phone points from it (`right`, `up` and the real `angle` between them), and `AimMonitor` says when the player is on target: within 5° for 1 second by default, left only beyond 8° so it does not flicker; all three values can be changed per project.
+- Adaptive smoothing as an option (F-024): `smoothing: 'adaptive'` is steadier while the phone is held still and quick when it turns (from noxari). Off by default, so directions behave as before.
+- Suspected uncalibrated compass on Android, measured only (F-023): `kit.getDiagnostics().calibrationSuspect` (`{ since, reason }` or null), in the report's trace (`calSuspect`), transitions and frozen windows. Nothing is shown to players, `needsCalibration` and the heading are unchanged; not measured with `diagnostics: false` or on iPhone.
+- Projects choose their features (D-017): the rule and a table of every feature, its default and how to leave it out, in docs/INTEGRATION.md section 9.
+- Test page: a "Sky target" panel with a guiding arrow, a "Smoothing" choice, a "Calibration suspect" row and a "Compass disturbance" slider for simulated sensors; field test GK-9 and the new values in the Playtest summary.
+
 ## v0.6.0 – 2026-12-08
 
 New feature (old code keeps working).

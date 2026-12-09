@@ -133,6 +133,15 @@ export class StreamComparison {
     };
   }
 
+  /**
+   * The relative stream's own heading and pitch when a reading is at most `maxAgeMs` old, for
+   * judging whether the phone is still (F-023). The heading has an arbitrary zero.
+   */
+  relativePointing(time: number, maxAgeMs = 500): { heading: number | null; pitch: number } | null {
+    const r = this.relative;
+    return r && time - r.time <= maxAgeMs ? { heading: r.heading, pitch: r.pitch } : null;
+  }
+
   private pointing(alpha: number, beta: number, gamma: number, time: number, screenAngle: number): Pointing | null {
     if (![alpha, beta, gamma].every(Number.isFinite)) return null;
     const axis: Vec3 = this.mode === 'map' ? screenUpInDevice(screenAngle) : BACK_OF_DEVICE;

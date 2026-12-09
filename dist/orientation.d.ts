@@ -14,9 +14,29 @@ export type OrientationOptions = {
     mode: PointingMode;
     /** Aim mode only: also report pitch and keep tracking when aiming at sky or ground. */
     pitch?: boolean;
-    /** Smoothing time constant in ms. 0 disables smoothing. Default 150. */
+    /** Smoothing time constant in ms. 0 disables smoothing. Default 150. Not used with `smoothing: 'adaptive'`. */
     smoothingMs?: number;
+    /**
+     * "fixed" (default): always `smoothingMs`. "adaptive" (F-024): steadier while the phone is
+     * held still and quick when it turns, see `adaptiveSmoothingMs()`. Meant for aiming at things.
+     */
+    smoothing?: SmoothingMode;
 };
+export type SmoothingMode = 'fixed' | 'adaptive';
+/**
+ * Adaptive smoothing (F-024, from noxari B-023): the time constant when the new reading is at
+ * most ADAPTIVE_REST_DEGREES from the shown direction (sensor noise while held still) ...
+ */
+export declare const ADAPTIVE_REST_MS = 900, ADAPTIVE_REST_DEGREES = 0.6;
+/** ... and when it is at least ADAPTIVE_MOVE_DEGREES away (a real turn). */
+export declare const ADAPTIVE_MOVE_MS = 110, ADAPTIVE_MOVE_DEGREES = 5;
+/**
+ * The smoothing time constant in ms for a reading `differenceDegrees` away from the shown
+ * direction: 900 ms at 0.6° or less, 110 ms at 5° or more, interpolated on a logarithmic
+ * scale in between, so there is no threshold to step over. Trade-off: after a turn the last
+ * fraction of a degree settles over about a second.
+ */
+export declare function adaptiveSmoothingMs(differenceDegrees: number): number;
 export type EulerSample = {
     alpha: number | null;
     beta: number | null;
@@ -49,6 +69,7 @@ export declare class OrientationTracker {
     private readonly mode;
     private readonly withPitch;
     private readonly tau;
+    private readonly adaptive;
     private smoothed;
     private lastTime;
     private heading;

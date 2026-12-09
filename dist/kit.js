@@ -63,7 +63,7 @@ export class GeoKit {
         const locOptions = typeof options.location === 'object' ? options.location : {};
         this.loc = options.location === false ? null : new LocationController(locOptions, onChange, record);
         const mode = options.heading || null;
-        this.head = mode ? new HeadingController({ mode, pitch: options.pitch, smoothingMs: options.smoothingMs }, options.headingTiming ?? {}, onChange, record) : null;
+        this.head = mode ? new HeadingController({ mode, pitch: options.pitch, smoothingMs: options.smoothingMs, smoothing: options.smoothing }, options.headingTiming ?? {}, onChange, record, this.logEnabled ? (now, before) => this.noteSuspect(now, before) : undefined) : null;
         this.courseFallback = options.courseFallback ?? mode === 'map';
         this.state = this.compute();
         if (options.autoStart !== false && this.loc)
@@ -88,7 +88,8 @@ export class GeoKit {
     destroy() { this.stopTrace(); this.head?.destroy(); this.loc?.destroy(); this.listeners.clear(); }
     /**
      * Live diagnostic values (difference between the browser's two orientation streams, iOS
-     * offset). For test pages and bug hunting; never needed for game logic.
+     * offset, suspected uncalibrated compass). For test pages and bug hunting; never needed
+     * for game logic.
      */
     getDiagnostics() { return this.head ? this.head.diagnostics() : null; }
     /** Treat the direction the phone points now as north. Returns false if no heading yet. */
@@ -186,6 +187,7 @@ export class GeoKit {
                 relOffset: diag?.offset ?? null,
                 relPitch: diag?.pitchDifference ?? null,
                 iosOffset: diag?.iosOffset ?? null,
+                calSuspect: diag?.calibrationSuspect?.reason ?? null,
             };
         });
     }
@@ -250,6 +252,13 @@ export class GeoKit {
             if (step >= LARGE_STEP_DEGREES)
                 this.freeze(`heading-step ${Math.round(step)}°`);
         }
+    }
+    /** F-023: the suspicion starting or ending goes into the report. Nothing is shown to players. */
+    noteSuspect(now, before) {
+        const t = typeof performance === 'undefined' ? 0 : performance.now();
+        this.trace?.transition(t, 'calibrationSuspect', before?.reason ?? null, now?.reason ?? null);
+        if (now && !before)
+            this.freeze(`calibration-suspect:${now.reason}`);
     }
     useTrueNorth() { return this.options.trueNorth !== false; }
     /** Recompute the declination for the first fix and after moving more than 5 km. */

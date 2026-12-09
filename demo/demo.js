@@ -1,5 +1,5 @@
 // geo-kit test page. Plain JavaScript on top of the built library in ../dist.
-import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, accuracyCone, VERSION } from '../dist/index.js';
+import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, AimMonitor, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, accuracyCone, VERSION } from '../dist/index.js';
 import { startGeoKitPlaytest } from './playtest.js';
 
 const params = new URLSearchParams(location.search);
@@ -9,6 +9,7 @@ const setup = {
   lang: params.get('lang') ?? 'en',
   nogps: params.get('nogps') ?? 'warn',
   north: params.get('north') === 'magnetic' ? 'magnetic' : 'true',
+  smooth: params.get('smooth') === 'adaptive' ? 'adaptive' : 'fixed',
   require: params.get('require') === '1',
   sim: params.get('sim') === '1',
 };
@@ -17,16 +18,17 @@ document.getElementById('version').textContent = 'v' + VERSION;
 // ---------- Setup form (changes reload the page for a clean start) ----------
 const form = document.getElementById('setup');
 form.mode.value = setup.mode; form.theme.value = setup.theme; form.lang.value = setup.lang;
-form.nogps.value = setup.nogps; form.north.value = setup.north; form.require.checked = setup.require; form.sim.checked = setup.sim;
+form.nogps.value = setup.nogps; form.north.value = setup.north; form.smooth.value = setup.smooth; form.require.checked = setup.require; form.sim.checked = setup.sim;
 form.addEventListener('change', () => {
   const next = new URLSearchParams({ mode: form.mode.value, theme: form.theme.value, lang: form.lang.value, nogps: form.nogps.value, north: form.north.value });
+  if (form.smooth.value === 'adaptive') next.set('smooth', 'adaptive');
   if (form.require.checked) next.set('require', '1');
   if (form.sim.checked) next.set('sim', '1');
   location.search = next.toString();
 });
 
 // ---------- Optional simulated sensors (desktop testing and automated tests) ----------
-const sim = { alpha: 0, beta: 20, gamma: 0, relOffset: 50, noise: 0, accuracy: 6, north: 0, denyGps: false, compassOn: true };
+const sim = { alpha: 0, beta: 20, gamma: 0, relOffset: 50, noise: 0, disturb: 0, accuracy: 6, north: 0, denyGps: false, compassOn: true };
 const HOME = { lat: 59.8586, lon: 17.6389 };
 window.geoKitSim = sim; // used by the automated browser test
 if (setup.sim) installSimulation();
@@ -61,7 +63,9 @@ function installSimulation() {
     if (!sim.compassOn) return;
     let event;
     // A wavering compass (F-022): the noise slider adds up to ± that many degrees.
-    const alpha = (sim.alpha + sim.noise * (Math.random() * 2 - 1) + 360) % 360;
+    // A disturbed compass (F-023): the disturbance slider moves the compass reading only, as a
+    // magnet would; the relative (gyro) stream below stays where it was.
+    const alpha = (sim.alpha + sim.disturb + sim.noise * (Math.random() * 2 - 1) + 360) % 360;
     try { event = new DeviceOrientationEvent('deviceorientationabsolute', { alpha, beta: sim.beta, gamma: sim.gamma, absolute: true }); }
     catch { event = Object.assign(new Event('deviceorientationabsolute'), { alpha, beta: sim.beta, gamma: sim.gamma, absolute: true }); }
     window.dispatchEvent(event);
@@ -77,7 +81,7 @@ function installSimulation() {
 
 // ---------- The library ----------
 const heading = setup.mode === 'none' ? false : setup.mode === 'map' ? 'map' : 'aim';
-const kit = new GeoKit({ heading, pitch: setup.mode === 'aim-pitch', trueNorth: setup.north === 'true' });
+const kit = new GeoKit({ heading, pitch: setup.mode === 'aim-pitch', trueNorth: setup.north === 'true', smoothing: setup.smooth });
 const ui = mountGeoKitUI(kit, {
   lang: setup.lang,
   // Below network-kit's Playtest panel, so the panel stays usable while a screen shows.
@@ -91,7 +95,7 @@ window.geoKit = kit; // handy for debugging in the console
 
 // ---------- Playtest (F-017): only with a tester link from network-kit's admin page ----------
 let playtest = null;
-startGeoKitPlaytest({ kit, setup, version: VERSION }).then(p => { playtest = p; window.geoKitPlaytest = p; }, () => {});
+startGeoKitPlaytest({ kit, setup, version: VERSION, sky: () => skySummary() }).then(p => { playtest = p; window.geoKitPlaytest = p; }, () => {});
 
 // ---------- Target test ----------
 const TARGET_KEY = 'geo-kit-demo-target';
@@ -115,6 +119,51 @@ document.getElementById('target-ahead').onclick = () => {
   if (f) setTarget(offset(f, s.direction.heading ?? 0, 40));
 };
 document.getElementById('target-clear').onclick = () => setTarget(null);
+
+// ---------- Sky target (F-024): a direction to point at, not a position ----------
+const SKY_KEY = 'geo-kit-demo-sky-target';
+const skyPanel = document.getElementById('sky-panel');
+const skyForm = document.getElementById('sky-form');
+const withPitch = setup.mode === 'aim-pitch';
+skyPanel.hidden = setup.mode === 'none';
+skyForm.pitch.disabled = !withPitch;
+let skyTarget = null, aim = null;
+let skyResult = { onTarget: false, angle: null, right: null, up: null };
+let skyFound = 0;
+function setSkyTarget(next) {
+  skyTarget = next && Number.isFinite(next.heading) ? { heading: next.heading, pitch: Number.isFinite(next.pitch) ? next.pitch : null } : null;
+  // The library's defaults: within 5° for 1 s, left beyond 8°.
+  aim = skyTarget ? new AimMonitor({ target: skyTarget }) : null;
+  skyResult = { onTarget: false, angle: null, right: null, up: null };
+  if (skyTarget) localStorage.setItem(SKY_KEY, JSON.stringify(skyTarget)); else localStorage.removeItem(SKY_KEY);
+  skyForm.heading.value = skyTarget ? String(Math.round(skyTarget.heading) % 360) : '';
+  skyForm.pitch.value = skyTarget && skyTarget.pitch !== null ? String(Math.round(skyTarget.pitch)) : '';
+}
+try { setSkyTarget(JSON.parse(localStorage.getItem(SKY_KEY) ?? 'null')); } catch { setSkyTarget(null); }
+document.getElementById('sky-here').onclick = () => {
+  const d = kit.getState().direction;
+  if (d.heading === null) return;
+  setSkyTarget({ heading: Math.round(d.heading * 10) / 10, pitch: withPitch ? d.pitch : null });
+  render();
+};
+document.getElementById('sky-clear').onclick = () => { setSkyTarget(null); render(); };
+skyForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const h = Number(skyForm.heading.value), p = skyForm.pitch.value === '' ? NaN : Number(skyForm.pitch.value);
+  if (skyForm.heading.value === '' || !Number.isFinite(h)) return;
+  setSkyTarget({ heading: ((h % 360) + 360) % 360, pitch: withPitch && Number.isFinite(p) ? Math.max(-90, Math.min(90, p)) : null });
+  render();
+});
+const describeSky = t => `${Math.round(t.heading) % 360}°${t.pitch === null ? '' : `, ${Math.abs(Math.round(t.pitch))}° ${t.pitch >= 0 ? 'up' : 'down'}`}`;
+/** For the Playtest summary: short values, no positions. */
+function skySummary() {
+  return {
+    target: skyTarget ? describeSky(skyTarget) : null,
+    onTarget: skyTarget ? skyResult.onTarget : null,
+    angle: skyResult.angle === null ? null : Math.round(skyResult.angle * 10) / 10,
+    found: skyFound,
+  };
+}
 
 // ---------- Tools ----------
 document.getElementById('calibrate').onclick = () => ui.showCalibration();
@@ -141,6 +190,12 @@ const arrow = document.getElementById('target-arrow');
 const pitchBox = document.getElementById('pitch-box');
 const pitchMark = document.getElementById('pitch-mark');
 const readout = document.getElementById('readout');
+const skyGuide = document.getElementById('sky-guide');
+const skyDial = document.getElementById('sky-dial');
+const skyArrow = document.getElementById('sky-arrow');
+const skyHint = document.getElementById('sky-hint');
+const skyDetail = document.getElementById('sky-detail');
+let skyAngle = null;
 pitchBox.hidden = setup.mode !== 'aim-pitch';
 // Unwrapped angles so the CSS transition always turns the short way.
 let roseAngle = null, arrowAngle = null;
@@ -167,6 +222,7 @@ function render() {
   arrow.hidden = rel === null;
   if (rel !== null) { arrowAngle = continuousAngle(arrowAngle, rel); arrow.style.transform = `rotate(${arrowAngle}deg)`; }
   if (s.direction.pitch !== null) pitchMark.style.top = `${50 - (s.direction.pitch / 90) * 50}%`;
+  renderSky(s);
   const rows = [
     ['Location', s.location ? s.location.status : 'not used'],
     ['Accuracy', fix ? `±${Math.round(fix.accuracy)} m` : '—'],
@@ -181,9 +237,36 @@ function render() {
   // Diagnostics: a value that changes while the phone is still means the sensors disagree.
   const diag = kit.getDiagnostics();
   if (diag?.offset != null) rows.push(['Stream offset', `${diag.offset}°`]);
+  // F-023: measured only. Games show nothing for it yet; this page is for the developer.
+  if (diag?.calibrationSuspect) rows.push(['Calibration suspect', `${diag.calibrationSuspect.reason}, ${Math.max(0, Math.round((performance.now() - diag.calibrationSuspect.since) / 1000))} s`]);
+  if (skyTarget) rows.push(['Sky target', describeSky(skyTarget)], ['On target', skyResult.onTarget ? 'yes' : 'no']);
   if (target) rows.push(['Target', distance === null ? 'waiting for GPS' : `${Math.round(distance)} m, ${rel === null ? '—' : (rel >= 0 ? `${Math.round(rel)}° right` : `${Math.round(-rel)}° left`)}`], ['At target', zoneInside ? 'yes' : 'no']);
   readout.innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd data-key="${k}">${v}</dd></div>`).join('');
   restart.textContent = s.started ? 'Stop' : 'Start';
+}
+
+/** The sky target's guidance: which way to turn and tilt, how far off, and "on target". */
+function renderSky(s) {
+  skyGuide.hidden = !aim;
+  if (!aim) return;
+  const was = skyResult.onTarget;
+  skyResult = aim.update(s.direction, performance.now());
+  if (skyResult.onTarget && !was) skyFound++;
+  skyDial.dataset.on = skyResult.onTarget ? 'yes' : 'no';
+  if (skyResult.angle === null) { skyHint.textContent = 'Waiting for the compass'; skyDetail.textContent = ''; return; }
+  const { right, up, angle } = skyResult;
+  // The arrow points the way to move the phone: up on the dial = tilt up, right = turn right.
+  // High up, a degree of turning moves the aim less, so the sideways part is scaled down.
+  const sideways = right * Math.cos((s.direction.pitch ?? 0) * Math.PI / 180);
+  skyAngle = continuousAngle(skyAngle, Math.atan2(sideways, up ?? 0) * 180 / Math.PI);
+  skyArrow.style.transform = `rotate(${skyAngle}deg)`;
+  skyArrow.dataset.angle = String(skyAngle);
+  const parts = [];
+  if (Math.abs(right) >= 1) parts.push(`Turn ${right > 0 ? 'right' : 'left'} ${Math.round(Math.abs(right))}°`);
+  if (up !== null && Math.abs(up) >= 1) parts.push(`tilt ${up > 0 ? 'up' : 'down'} ${Math.round(Math.abs(up))}°`);
+  const guide = parts.join(', ');
+  skyHint.textContent = skyResult.onTarget ? 'On target' : guide ? guide[0].toUpperCase() + guide.slice(1) : 'Hold still';
+  skyDetail.textContent = `${Math.round(angle * 10) / 10}° off · on target: ${skyResult.onTarget ? 'yes' : 'no'}`;
 }
 kit.subscribe(render);
 render();

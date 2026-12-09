@@ -106,6 +106,14 @@ export class StreamComparison {
             pitchDifference: Math.round((a.pitch - r.pitch) * 10) / 10,
         };
     }
+    /**
+     * The relative stream's own heading and pitch when a reading is at most `maxAgeMs` old, for
+     * judging whether the phone is still (F-023). The heading has an arbitrary zero.
+     */
+    relativePointing(time, maxAgeMs = 500) {
+        const r = this.relative;
+        return r && time - r.time <= maxAgeMs ? { heading: r.heading, pitch: r.pitch } : null;
+    }
     pointing(alpha, beta, gamma, time, screenAngle) {
         if (![alpha, beta, gamma].every(Number.isFinite))
             return null;

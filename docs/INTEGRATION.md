@@ -33,6 +33,8 @@ Example message to the owner (Swedish, as the owner prefers):
 
 Never mix modes or switch between them while playing: that is what made blaster's needle jump.
 
+A project takes only the features it needs: section 9 lists every feature, its default and how to leave it out.
+
 How geo-kit spots a device without GPS: a computer is recognised directly; on phones and tablets, every position staying coarser than 200 m for 30 s counts (a phone's GPS can start coarse for a while). With `'warn'` the player sees an explanation once and can continue; with `'block'` there is no way past it; with `'allow'` only a small status note shows the rough accuracy. Computers never get phone troubleshooting steps for the missing compass.
 
 ## 3. Add it to the project
@@ -40,7 +42,7 @@ How geo-kit spots a device without GPS: a computer is recognised directly; on ph
 **Projects with npm (Vite, React…).** Use a tag so the project never changes by surprise:
 
 ```sh
-npm install github:BadBagel47/geo-kit#v0.6.0
+npm install github:BadBagel47/geo-kit#v0.7.0
 ```
 
 ```js
@@ -50,7 +52,7 @@ import { GeoKit, mountGeoKitUI } from 'geo-kit';
 **Projects without a build step** (plain HTML/JS):
 
 ```js
-import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
+import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.7.0/dist/index.js';
 ```
 
 **Projects that must not load code from another site** (a strict Content Security Policy, an app that works offline): keep a copy of geo-kit in the project. From a geo-kit checkout at the wanted tag:
@@ -122,11 +124,17 @@ All texts can be replaced through `texts`. Write `introBody` for the specific ga
 - `distanceMeters(a, b)`, `bearingDegrees(a, b)`, `relativeBearing(heading, bearing)` (0 = straight ahead, + right, − left).
 - `ZoneMonitor` for "has the player arrived?": enters after 3 fixes inside the radius within 3 s, leaves only after 2 s beyond the exit radius, ignores inaccurate or old fixes. Defaults 15 m / 35 m.
 - `isFresh(fix, maxAgeMs)` before trusting a position.
+- **Pointing at a target direction (F-024)**, e.g. something in the sky, a treetop or a compass direction. Use `heading: 'aim', pitch: true` for targets above or below the horizon.
+  - `aimOffset(direction, target)` says how far the phone points from the target: `direction` is `kit.getState().direction`, `target` is `{ heading, pitch }` in degrees (leave `pitch` out to aim by compass direction only). It returns `{ right, up, angle }` or null without a heading: `right` is the degrees to turn (+ right, − left, the short way across north), `up` the degrees to tilt (+ higher, − lower; null without pitch), and `angle` the real angle between the two directions. Use `angle` for "how close": near straight up `right` can be large although the phone is almost on the target.
+  - `AimMonitor` for "is the player pointing at it?", like `ZoneMonitor` for directions: `new AimMonitor({ target, tolerance, holdMs, exitMargin })`, then `monitor.update(kit.getState().direction, performance.now())` on every change gives `{ onTarget, entered, exited, angle, right, up }`. On target when the angle has stayed within `tolerance` (default 5°) for `holdMs` (default 1000); it is left only beyond `tolerance + exitMargin` (default 3°, so 8°), so noise at the edge does not flicker, or when the heading is lost. The defaults are the owner's decision of 2026-12-09; each project can change them.
+  - An arrow that guides the player rotates with the heading, so use `continuousAngle()` for it. The test page's "Sky target" panel is an example.
+- **Adaptive smoothing (F-024)**: `new GeoKit({ heading: 'aim', pitch: true, smoothing: 'adaptive' })`. Off by default (`'fixed'`, the `smoothingMs` time constant, 150 ms). In adaptive mode the direction is smoothed heavily (900 ms) while the new reading is within 0.6° of the shown direction (sensor noise while the phone is held still) and lightly (110 ms) when it is 5° or more away (a real turn), sliding between the two; `smoothingMs` is then not used. From noxari (its B-023). In unit tests with modelled noise of ±1.5° or less the shown direction wavers about half as much as with fixed smoothing; with larger noise (±3°) it gives no gain. Trade-off: after a turn the last fraction of a degree settles over about a second. Untested on real phones; compare the two on the test page (Setup → Smoothing) before a game relies on it.
 - `accuracyCone(kit.getState().direction)` for an accuracy cone around the heading, like map apps (F-022): `{ from, to, halfAngle }` in degrees, or null. `direction.accuracy` is ± degrees, `direction.accuracySource` says whether the phone reported it (iPhone) or geo-kit estimated it from how much the heading wavers (Android; never below 10°, and it cannot see a compass that is steadily wrong, e.g. near a magnet). The widest value (90°) while the compass is stale. Check it in the project's field test before game rules rely on it.
 - `continuousAngle(previous, next)` whenever something on screen rotates with the heading (needle, map, arrow), especially with CSS transitions or animations. Without it, crossing north (359° → 1°) makes the element spin almost a full turn.
 - `kit.alignNorth()`, `kit.setHeadingOffset(deg)`, `kit.resetAlignment()` for manual corrections.
 - **True north is automatic** (`trueNorth: true`, default): compass headings are corrected with the World Magnetic Model (WMM2025) at the player's position, so they match maps and `bearingDegrees()`. In Uppsala the correction is about +7.7° (2026). Until the first GPS position arrives the heading is magnetic; `direction.north` tells which (`'true'` or `'magnetic'`). Turn it off with `trueNorth: false` only if the game really wants magnetic north. `magneticDeclination(lat, lon)` is exported too. The model is valid until 2030; then the coefficients in `src/wmm.ts` need replacing with WMM2030.
 - `kit.downloadReport()` for bug reports from the field (no coordinates included). Give the game a hidden or settings-menu button for it. The report keeps every sensor reading for the last seconds, about one reading per second for the last ten minutes, and every state change, so it still shows how a problem began when it is downloaded minutes later. It also records how far the phone's two orientation streams are apart (`relOffset`); a value that changes while the phone is still means the sensors disagree. Diagnostics never change the reported heading. From 0.5.0 (F-019) it also keeps every reading from just before and after notable moments (the compass going stale or missing, a bad pose, a sudden heading change of 15° or more): `windows`, the first one and the two newest. `kit.markProblem(note)` keeps one for a moment the player marks, e.g. from a "something looks wrong" button next to the report button.
+- **Suspected uncalibrated compass on Android (F-023, measured only).** Android browsers give web pages no calibration status (iPhone does; that is `compass.needsCalibration` and the bar "Compass unsure. Tap to calibrate."). With diagnostics on, geo-kit judges it from two signals while the phone is still (the relative gyro stream moves less than 3° over 5 s): the stream offset moves more than 10° (`'offset-drift'`: the compass moves under a steady gyro), or the estimated heading accuracy stays at ±30° or more (`'wide-accuracy'`). `kit.getDiagnostics().calibrationSuspect` is `{ since, reason }` or null; the report has it as the trace column `calSuspect`, as `calibrationSuspect` in the transitions, and as a frozen window when it starts. **Nothing is shown to players, `needsCalibration` is not set and the heading is not changed**: how often it fires falsely is checked in the field test first (phase 2 comes after that). Do not build game rules on it yet. It needs the phone's relative orientation stream, and it is not measured on iPhone or with `diagnostics: false`.
 
 ## 7. Location and privacy
 
@@ -144,3 +152,42 @@ This is not legal advice. Official guidance: https://www.imy.se/ (data protectio
 - Test on the project's own pages, and ask the owner to try it outdoors on a phone.
 - Game coordinates (targets, caches, routes) in client code are project-sensitive information under the shared rules. geo-kit does not protect them; flag them and let the owner choose the protection.
 - Try your settings first on the test page: https://badbagel47.github.io/geo-kit/demo/
+
+## 9. Choose the features
+
+The rule (owner's decision 2026-12-09, D-017): **a project takes only the features it needs.**
+
+- Every feature can be left out with an option.
+- New features that show something to players are off until the project turns them on, so an update never puts something new on the players' screens by itself.
+- Screens and helpers are only loaded if the project imports them: geo-kit is ES modules with `sideEffects: false`, so a bundler (Vite, Rollup…) drops what is not imported. Without a build step the browser fetches the files that `index.js` imports, but code that is not called does nothing.
+- There are no separate builds per project.
+
+`GeoKit` options go to `new GeoKit({ … })`, UI options to `mountGeoKitUI(kit, { … })`.
+
+| Feature | What it does | Default | How to leave it out |
+|---|---|---|---|
+| Location (GPS) | Position, accuracy, weak/stale detection | On | `location: false` |
+| Automatic start | Starts on load when location is already allowed | On | `autoStart: false` |
+| Phone direction (compass) | Heading in `'map'` or `'aim'` mode | Off | Leave `heading` out (or `heading: false`) |
+| Up/down (pitch) | In aim mode, how far up or down the phone points | Off | Leave `pitch` out |
+| True north | Corrects the compass with the World Magnetic Model at the player's position | On | `trueNorth: false` |
+| GPS course as a stand-in | The direction of travel when the compass is not available | On in `'map'` mode, off in `'aim'` | `courseFallback: false` |
+| Smoothing | Light smoothing of the direction (150 ms) | On | `smoothingMs: 0` |
+| Adaptive smoothing (F-024) | Steadier when held still, quick when turning | Off | Leave `smoothing` out (turn on with `smoothing: 'adaptive'`) |
+| Diagnostics and report | The log behind `exportReport()` / `downloadReport()`, the session trace and the comparison of the two orientation streams | On (never coordinates, nothing sent, nothing shown) | `diagnostics: false` |
+| Frozen windows, `markProblem()` | Dense readings kept around notable moments | On, part of diagnostics | `diagnostics: false`; `markProblem()` does nothing unless the game calls it |
+| Calibration suspicion (F-023) | Measures a suspected uncalibrated compass on Android for the report; shows nothing | On, part of diagnostics | `diagnostics: false` |
+| Heading accuracy (F-022) | `direction.accuracy` (± degrees) and `direction.accuracySource` | Always computed, shows nothing | Do not read it |
+| `accuracyCone()` | The cone to draw around a heading | Not loaded | Do not import it |
+| Ready-made screens | Start, waiting, blocked permissions, missing compass, calibration | Not loaded | Do not import `mountGeoKitUI`; draw your own with `getGuidance()` and `getTexts()` (section 5) |
+| Status bar | The small bar while playing ("Hold the phone up", "Weak GPS", iPhone's "Compass unsure") | On with the ready-made screens | UI option `showBar: false` |
+| Waiting for the first position | Keeps the "finding your position" screen until the first fix | On | UI option `waitForFix: false` |
+| "This is north" | The manual alignment on the calibration screen | On when the compass is used | UI option `offerAlignNorth: false` |
+| Required compass | No way to continue without a compass | Off | Leave `requireCompass` out |
+| Devices without GPS | Warning screen on computers and Wi-Fi tablets | `noGps: 'warn'` | UI option `noGps: 'allow'` (only a small status note), or `'block'` |
+| `ZoneMonitor` | "Has the player arrived?" | Not loaded | Do not import it |
+| `aimOffset()`, `AimMonitor` (F-024) | How far from a target direction the phone points, and "on target" | Not loaded | Do not import them |
+| Distance, bearing, `continuousAngle()`, `isFresh()` | Small helpers | Not loaded | Do not import them |
+| Texts in English and Swedish | The wording of the ready-made screens | English | `lang`, and `texts` to replace any of them |
+
+For agents changing geo-kit: a new feature follows the same rule. It gets an option or its own export, it is off by default when players would see it, it gets a row here, and its default must not change what existing projects show.

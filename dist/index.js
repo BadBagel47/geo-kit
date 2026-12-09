@@ -1,7 +1,9 @@
 export { GeoKit } from './kit.js';
+export { aimOffset, AimMonitor, AIM_TOLERANCE_DEGREES, AIM_HOLD_MS, AIM_EXIT_MARGIN_DEGREES } from './aim.js';
+export { CalibrationSuspicion, SUSPECT_WINDOW_MS, SUSPECT_STILL_DEGREES, SUSPECT_OFFSET_DRIFT_DEGREES, SUSPECT_WIDE_ACCURACY_DEGREES, SUSPECT_CLEAR_MS, } from './calibration.js';
 export { SessionTrace, StreamComparison, FrozenWindows } from './diagnostics.js';
 export { isFresh } from './location.js';
-export { OrientationTracker, POOR_COMPASS_ACCURACY } from './orientation.js';
+export { OrientationTracker, POOR_COMPASS_ACCURACY, adaptiveSmoothingMs, ADAPTIVE_REST_MS, ADAPTIVE_REST_DEGREES, ADAPTIVE_MOVE_MS, ADAPTIVE_MOVE_DEGREES, } from './orientation.js';
 export { ZoneMonitor } from './zone.js';
 export { distanceMeters, bearingDegrees, relativeBearing, angleDelta, normalizeDegrees, continuousAngle } from './math.js';
 export { getGuidance, NO_GPS_GRACE_MS } from './guidance.js';

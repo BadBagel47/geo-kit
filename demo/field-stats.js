@@ -33,6 +33,8 @@ export class FieldStats {
     this.lastStatus = null;
     this.changes = [];
     this.previous = null;
+    // Calibration suspicion (F-023): how often and for how long, per reason.
+    this.suspect = { count: 0, ms: 0, longestMs: 0, since: null, reasons: {} };
   }
 
   /** Feed the current state; call on every change and about once a second. */
@@ -41,7 +43,8 @@ export class FieldStats {
     const status = state.compass?.status ?? null;
     if (this.lastAt !== null && this.lastStatus) this.statusMs[this.lastStatus] = (this.statusMs[this.lastStatus] ?? 0) + (now - this.lastAt);
     this.lastAt = now; this.lastStatus = status;
-    this.noteChanges(s, state);
+    this.noteChanges(s, state, diagnostics);
+    this.noteSuspect(now, diagnostics?.calibrationSuspect ?? null);
 
     const h = state.direction.heading;
     const usable = h !== null && (status === 'ok' || status === 'pose');
@@ -97,13 +100,24 @@ export class FieldStats {
     }
   }
 
-  noteChanges(s, state) {
+  noteSuspect(now, suspect) {
+    const x = this.suspect;
+    if (suspect && x.since === null) {
+      x.since = now; x.count++;
+      x.reasons[suspect.reason] = (x.reasons[suspect.reason] ?? 0) + 1;
+    } else if (!suspect && x.since !== null) {
+      x.ms += now - x.since; x.longestMs = Math.max(x.longestMs, now - x.since); x.since = null;
+    }
+  }
+
+  noteChanges(s, state, diagnostics) {
     const now = {
       location: state.location?.status ?? null,
       compass: state.compass?.status ?? null,
       hint: state.compass?.hint ?? null,
       source: state.direction.source,
       north: state.direction.north,
+      calSuspect: diagnostics?.calibrationSuspect?.reason ?? null,
     };
     if (this.previous) {
       for (const [key, value] of Object.entries(now)) {
@@ -118,6 +132,7 @@ export class FieldStats {
   summary(now) {
     const seconds = {};
     for (const [status, ms] of Object.entries(this.statusMs)) seconds[status] = Math.round(ms / 1000);
+    const open = this.suspect.since === null ? 0 : now - this.suspect.since;
     return {
       measured: {
         seconds: Math.round((now - this.startedAt) / 1000),
@@ -130,6 +145,11 @@ export class FieldStats {
         streamOffsetNow: this.offsetNow,
         streamOffsetSpreadDeg: this.offsetMin === null ? null : round(this.offsetMax - this.offsetMin),
         headingAccuracyBest: this.accuracy.min, headingAccuracyWorst: this.accuracy.max,
+        // F-023: times the compass was suspected uncalibrated, in total and the longest time.
+        calSuspectCount: this.suspect.count,
+        calSuspectS: round((this.suspect.ms + open) / 1000),
+        calSuspectLongestS: round(Math.max(this.suspect.longestMs, open) / 1000),
+        calSuspectReasons: Object.entries(this.suspect.reasons).map(([reason, n]) => `${reason} ${n}`).join(', ') || null,
         gpsAccuracyNow: this.gps.now, gpsAccuracyBest: this.gps.min, gpsAccuracyWorst: this.gps.max,
       },
       compassSeconds: seconds,

@@ -71,6 +71,14 @@ export declare class StreamComparison {
     pushRelative(alpha: number, beta: number, gamma: number, time: number, screenAngle?: number): void;
     /** Difference between the latest pair of readings, or nulls when they are too far apart in time. */
     get(): StreamDifference;
+    /**
+     * The relative stream's own heading and pitch when a reading is at most `maxAgeMs` old, for
+     * judging whether the phone is still (F-023). The heading has an arbitrary zero.
+     */
+    relativePointing(time: number, maxAgeMs?: number): {
+        heading: number | null;
+        pitch: number;
+    } | null;
     private pointing;
 }
 export type DenseSample = Record<string, unknown>;

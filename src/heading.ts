@@ -6,6 +6,7 @@ import { OrientationTracker, type OrientationOptions, type OrientationOutput, ty
 import { normalizeDegrees } from './math.js';
 import { StreamComparison, type StreamDifference } from './diagnostics.js';
 import { HeadingAccuracyEstimator } from './accuracy.js';
+import { CalibrationSuspicion, type CalibrationSuspect } from './calibration.js';
 
 export type HeadingStatus =
   | 'off' | 'unsupported' | 'insecure' | 'requesting' | 'denied'
@@ -44,7 +45,16 @@ export type HeadingTiming = {
 export type HeadingDiagnostics = StreamDifference & {
   /** iOS: the learned offset between the relative angle and north, in degrees, or null. */
   iosOffset: number | null;
+  /**
+   * Android: the compass seems uncalibrated or disturbed (F-023), with when it began (ms since
+   * the page loaded) and why. Measured only: nothing is shown to players and the heading is
+   * not changed. Null when not suspected, on iPhone and when diagnostics are off.
+   */
+  calibrationSuspect: CalibrationSuspect | null;
 };
+
+/** Called when the calibration suspicion starts, changes reason or ends (diagnostics only). */
+export type SuspectListener = (now: CalibrationSuspect | null, before: CalibrationSuspect | null) => void;
 
 export type SampleLog = (entry: Record<string, unknown>) => void;
 
@@ -86,10 +96,17 @@ export class HeadingController {
   /** Diagnostics only: never feeds the reported heading. */
   private readonly comparison: StreamComparison;
   private readonly estimator = new HeadingAccuracyEstimator();
+  /** Diagnostics only (F-023): never feeds the reported heading or `needsCalibration`. */
+  private readonly suspicion: CalibrationSuspicion | null;
+  private suspect: CalibrationSuspect | null = null;
 
-  constructor(options: OrientationOptions, timing: HeadingTiming, private readonly onChange: () => void, private readonly log?: SampleLog) {
+  constructor(
+    options: OrientationOptions, timing: HeadingTiming, private readonly onChange: () => void,
+    private readonly log?: SampleLog, private readonly onSuspect?: SuspectListener,
+  ) {
     this.tracker = new OrientationTracker(options);
     this.comparison = new StreamComparison(options.mode);
+    this.suspicion = log ? new CalibrationSuspicion() : null;
     this.staleMs = timing.staleMs ?? 3000;
     this.missingMs = timing.missingMs ?? 8000;
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisibility);
@@ -136,6 +153,7 @@ export class HeadingController {
     this.teardown();
     this.running = false;
     this.tracker.reset();
+    this.clearSuspicion();
     this.state = { ...initial(), aligned: this.state.aligned };
     this.onChange();
   }
@@ -164,7 +182,7 @@ export class HeadingController {
   /** Values for the diagnostic report. Not used for the reported heading. */
   diagnostics(): HeadingDiagnostics {
     const offset = this.tracker.getIosOffset();
-    return { ...this.comparison.get(), iosOffset: offset === null ? null : Math.round(offset * 10) / 10 };
+    return { ...this.comparison.get(), iosOffset: offset === null ? null : Math.round(offset * 10) / 10, calibrationSuspect: this.suspect && { ...this.suspect } };
   }
 
   /** The manual correction currently applied, in degrees. */
@@ -188,6 +206,7 @@ export class HeadingController {
     this.lastUsable = 0; this.everUsable = false; this.relativeSeen = false; this.restarts = 0;
     this.comparison.reset();
     this.estimator.reset();
+    this.clearSuspicion();
     this.set({ status: 'waiting', needsGesture: false, source: null, accuracyEstimate: null });
     this.attach(session);
     this.timer = setInterval(() => this.tick(session), 1000);
@@ -215,6 +234,7 @@ export class HeadingController {
       }, performance.now(), screenAngle());
       this.log?.({ kind: 'orientation', type: raw.type, alpha: event.alpha, beta: event.beta, gamma: event.gamma, absolute, ios: hasIos ? event.webkitCompassHeading : undefined, iosAccuracy: event.webkitCompassAccuracy, heading: out?.heading, pitch: out?.pitch, valid: out?.valid, relOffset: this.comparison.get().offset ?? undefined });
       if (out) this.accept(out, 'orientation');
+      if (this.suspicion && !hasIos) this.noteSuspicion(out?.valid === true, performance.now());
     };
     window.addEventListener('deviceorientationabsolute', receive);
     window.addEventListener('deviceorientation', receive);
@@ -258,11 +278,33 @@ export class HeadingController {
     this.set({ status, heading, pitch, hint: out.hint, accuracy: out.accuracy, accuracyEstimate, needsCalibration: out.needsCalibration, source });
   }
 
+  /** F-023: one reading for the calibration suspicion, after each north-referenced sample. */
+  private noteSuspicion(usable: boolean, now: number): void {
+    const relative = usable ? this.comparison.relativePointing(now) : null;
+    this.setSuspect(this.suspicion!.update({
+      offset: usable ? this.comparison.get().offset : null,
+      relativeHeading: relative?.heading ?? null, relativePitch: relative?.pitch ?? null,
+      accuracyEstimate: this.state.accuracyEstimate,
+    }, now));
+  }
+
+  private clearSuspicion(): void {
+    this.suspicion?.reset();
+    this.setSuspect(null);
+  }
+
+  private setSuspect(next: CalibrationSuspect | null): void {
+    const before = this.suspect;
+    if (before?.since === next?.since && before?.reason === next?.reason) return;
+    this.suspect = next;
+    this.onSuspect?.(next, before);
+  }
+
   private tick(session: number): void {
     if (session !== this.session || !this.running || document.hidden) return;
     const now = performance.now();
     if (this.everUsable) {
-      if (now - this.lastUsable > this.staleMs && this.state.status !== 'stale') this.set({ status: 'stale' });
+      if (now - this.lastUsable > this.staleMs && this.state.status !== 'stale') { this.clearSuspicion(); this.set({ status: 'stale' }); }
       return;
     }
     const silent = now - this.startedAt;
