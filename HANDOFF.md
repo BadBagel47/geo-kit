@@ -8,7 +8,7 @@
 
 ## Current state
 
-Version 0.7.0 is built and tested automatically (56 unit tests, 16 browser checks with simulated sensors). 0.7.0 adds pointing at targets in the sky and on the ground (F-024: `aimOffset`, `aimableDirection`, `AimMonitor`, optional adaptive smoothing), measures a suspected uncalibrated compass on Android without showing it (F-023 phase 1), and writes down that projects choose their features (D-017). 0.6.0 added the accuracy cone (F-022) and updates for projects (D-016). Releases are created automatically by `.github/workflows/release.yml` from CHANGELOG.md. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling, the Android accuracy estimate, the calibration suspicion, sky targets and Playtest on a real phone are untested.
+Version 0.7.0 is built and tested automatically (58 unit tests, 17 browser checks with simulated sensors). The test page also measures the compass's real error against known directions (F-025) and how fast direction and GPS come back after the phone was locked (D-018 item 1). 0.7.0 adds pointing at targets in the sky and on the ground (F-024: `aimOffset`, `aimableDirection`, `AimMonitor`, optional adaptive smoothing), measures a suspected uncalibrated compass on Android without showing it (F-023 phase 1), and writes down that projects choose their features (D-017). 0.6.0 added the accuracy cone (F-022) and updates for projects (D-016). Releases are created automatically by `.github/workflows/release.yml` from CHANGELOG.md. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling, the Android accuracy estimate, the calibration suspicion, sky targets and Playtest on a real phone are untested.
 
 ## Projects that use geo-kit
 
@@ -18,7 +18,7 @@ Version 0.7.0 is built and tested automatically (56 unit tests, 16 browser check
 
 ## Next steps
 
-1. D-005 with D-014 (field test): the owner opens a tester link for the test page (see One-time actions) and runs the Playtest list GK-1 to GK-9 outdoors (GK-8 and questions in GK-1/GK-5 check the accuracy cone, GK-9 sky targets and smoothing). Read `measured.calSuspect*` in the summaries to see how often the calibration suspicion fires (F-023 phase 2). The agent then reads the reports with network-kit's workflow *Playtest reports* (`game: geo-kit`, `what: both`; network-kit's docs/INTEGRATION.md section 11), which needs `BadBagel47/network-kit` added to the session with write access. Read the summary first (`measured`, `settles`, `changes`, `frozenWindows`), then the recorded rows.
+1. D-005 with D-014 (field test): the owner opens a tester link for the test page (see One-time actions) and runs the Playtest list GK-1 to GK-11 outdoors (GK-8 and questions in GK-1/GK-5 check the accuracy cone, GK-9 sky targets and smoothing, GK-10 the real error against known directions, GK-11 coming back after locking the phone). Round 1 first: GK-10 and GK-11 are the most valuable new ones (D-018). Read `measured.calSuspect*` in the summaries to see how often the calibration suspicion fires (F-023 phase 2). The agent then reads the reports with network-kit's workflow *Playtest reports* (`game: geo-kit`, `what: both`; network-kit's docs/INTEGRATION.md section 11), which needs `BadBagel47/network-kit` added to the session with write access. Read the summary first (`measured`, `settles`, `changes`, `frozenWindows`), then the recorded rows.
 2. D-010 (licence): owner's choice.
 3. gc-pocket-brain takes geo-kit in its own run (its F-027, by its own session). When it does, update *Projects that use geo-kit*. Whether geo-kit goes into blaster, wacka or noxari is decided later (decision 2026-11-15).
 4. F-018 (scripted tests) waits for network-kit 0.23.0 on its `main`; then update the copy in `demo/vendor/network-kit` (Way of working). F-021 waits for the owner's phone test of noxari.
@@ -127,13 +127,14 @@ These are the project rules (linked from AGENTS.md).
 | `src/calibration.ts` | Suspected uncalibrated compass on Android, measured only (F-023). |
 | `demo/` | Test page. |
 | `demo/playtest.js`, `demo/field-stats.js` | Playtest on the test page: test list, summary measured on the phone, recorded rows (F-017). |
+| `demo/known-direction.js`, `demo/resume-stats.js` | Test page measurements: error against known directions (F-025), coming back after hiding (D-018). |
 | `demo/vendor/network-kit/` | Client-only copy of network-kit (never edit). |
 | `test/` | Unit tests and browser test. |
 
 ## Latest entries
 
+- 2026-12-09 – Test page: the compass's real error against known directions (F-025) and coming back after locking the phone (D-018 item 1), field tests GK-10 and GK-11. Reviewed by Fable; fixes made.
 - 2026-12-09 – Version 0.7.0: sky and ground targets (F-024), calibration suspicion measured on Android (F-023 phase 1), projects choose their features (D-017). Built by Fable, independently reviewed by Fable and by the session's model; findings fixed. Owner's decision: Fable for checks.
 - 2026-12-08 – Version 0.6.0: accuracy cone (F-022) and updates for projects that use geo-kit (D-016), both from gc-pocket-brain's plan to use geo-kit (its F-027).
 - 2026-12-07 – Version 0.5.0: Playtest on the test page with a Swedish field-test list and a phone-measured summary (F-017), frozen windows and `markProblem()` in the report (F-019), regression test for the noxari report case (F-020). network-kit answered geo-kit's questions in its D-168.
 - 2026-12-06 – Proposals from noxari after its switch to following the compass stream: F-019 (frozen windows in the report), F-020 (regression test for the report case), F-021 (relative stream as a short stand-in, waits for the owner's phone test of noxari). Documentation only.
-- 2026-12-06 – Adapted to agent rules v1.14. Owner asked whether the agent can read the test values itself: proposed F-017 (network-kit's Playtest on the test page) and F-018 (scripted tests, waits for network-kit F-121). Documentation only.

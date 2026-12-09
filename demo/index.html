@@ -91,12 +91,20 @@
       <button type="button" id="target-clear">Clear target</button>
     </div>
     <h3 id="known-title">Known direction</h3>
-    <p class="hint">How wrong is the compass? Stand at an object you can see from far away, press “Target here”, walk at least 150 m away with a clear view, aim the phone at the object and press “Measure”. Do it for 3–4 objects in different directions. A typed compass direction under Sky target works too. Only directions and differences are kept, never positions.</p>
+    <p class="hint">How wrong is the compass? Walk to 3–4 objects you can see from far away, in different directions, and press “Save object here” at each (wait for GPS under 10 m). Then stand at least 150 m from them with a clear view, choose an object, aim the phone exactly at it, hold still and press “Measure”. A compass direction typed under Sky target works too. Object positions stay on this phone; only directions and differences are kept in the report.</p>
+    <div class="buttons">
+      <button type="button" id="known-save">Save object here</button>
+      <button type="button" id="known-forget">Forget objects</button>
+    </div>
+    <label>Measure against
+      <select id="known-choice"></select>
+    </label>
     <div class="buttons">
       <button type="button" id="known-measure">Measure</button>
       <button type="button" id="known-clear">Clear measurements</button>
     </div>
     <p class="hint" id="known-status" aria-live="polite"></p>
+    <p class="hint" id="known-summary"></p>
     <ol class="known-list" id="known-list"></ol>
   </section>
 

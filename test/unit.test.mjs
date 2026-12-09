@@ -833,52 +833,82 @@ test('calibration suspicion ends while the page is hidden (F-023, review)', () =
   } finally { b.restore(); }
 });
 
-test('known direction: the error against a GPS target or a typed direction, constant part and spread (F-025)', async () => {
-  const { measureKnownDirection, KnownDirectionLog } = await import('../demo/known-direction.js');
-  const at = { lat: 59.8586, lon: 17.6389, accuracy: 5, timestamp: 0 };
-  const state = (heading, status = 'ok') => ({
-    compass: { status }, location: { status: 'ok', fix: at },
-    direction: { heading, pitch: 0, source: 'compass', north: 'true', accuracy: 12, accuracySource: 'estimated' },
+test('known direction: the error against a saved object or a typed direction, constant part and spread (F-025)', async () => {
+  const { compassProblem, knownDirection, knownRecord, KnownDirectionLog } = await import('../demo/known-direction.js');
+  const now = 1_000_000;
+  const at = { lat: 59.8586, lon: 17.6389, accuracy: 3, timestamp: now - 1000 };
+  const state = (heading, extra = {}) => ({
+    compass: { status: 'ok', aligned: false, ...extra.compass }, location: { status: 'ok', fix: at, ...extra.location },
+    direction: { heading, pitch: 0, source: 'compass', north: 'true', accuracy: 12, accuracySource: 'estimated', ...extra.direction },
   });
-  const north = { lat: 59.8586 + 300 / 111195, lon: 17.6389, accuracy: 5, kind: 'here' };
-  const r = measureKnownDirection({ state: state(8), diagnostics: null, gpsTarget: north, typed: null, n: 1 }).record;
-  assert.equal(r.source, 'gps'); assert.equal(r.known, 0); assert.equal(r.error, 8); assert.equal(r.distanceM, 300);
-  assert.equal(r.tooClose, false); assert.ok(r.gpsUncertaintyDeg > 1.5 && r.gpsUncertaintyDeg < 2.5, `${r.gpsUncertaintyDeg}`);
+  const object = { lat: 59.8586 + 300 / 111195, lon: 17.6389, accuracy: 3 };
+  const dir = knownDirection({ state: state(8), object, now });
+  assert.equal(dir.source, 'gps'); assert.ok(Math.abs(dir.known) < 1e-6 || Math.abs(dir.known - 360) < 1e-6); assert.ok(Math.abs(dir.distance - 300) < 1);
+  const r = knownRecord({ n: 1, known: dir, headings: [7, 8, 9, 8], state: state(8), diagnostics: null });
+  assert.equal(r.known, 0); assert.equal(r.heading, 8); assert.equal(r.error, 8); assert.equal(r.waverDeg, 1); assert.equal(r.distanceM, 300);
+  assert.equal(r.usable, true); assert.ok(r.gpsUncertaintyDeg > 1 && r.gpsUncertaintyDeg < 1.3, `${r.gpsUncertaintyDeg}`);
   assert.ok(!JSON.stringify(r).includes('59.8') && !JSON.stringify(r).includes('17.6'), 'no positions in the record');
-  assert.match(measureKnownDirection({ state: state(8, 'pose'), gpsTarget: north, n: 1 }).error, /not ready/);
-  assert.match(measureKnownDirection({ state: state(8), gpsTarget: { ...north, kind: 'ahead' }, typed: null, n: 1 }).error, /Set a known direction/, 'a target from the compass cannot test it');
-  assert.equal(measureKnownDirection({ state: state(355), gpsTarget: null, typed: 5, n: 1 }).record.error, -10, 'typed, across north');
-  const close = { lat: 59.8586 + 50 / 111195, lon: 17.6389, accuracy: 5, kind: 'here' };
-  assert.equal(measureKnownDirection({ state: state(0), gpsTarget: close, n: 1 }).record.tooClose, true);
+  // Refusals (review of F-025): not ready, magnetic north, an alignment, an old or stale fix, nothing chosen.
+  assert.match(compassProblem(state(8, { compass: { status: 'pose' } })), /not ready/);
+  assert.match(compassProblem(state(8, { direction: { north: 'magnetic' } })), /true north/);
+  assert.match(compassProblem(state(8, { compass: { aligned: true } })), /alignment/);
+  assert.equal(compassProblem(state(8)), null);
+  assert.match(knownDirection({ state: state(8, { location: { status: 'stale' } }), object, now }).error, /fresh GPS/);
+  assert.match(knownDirection({ state: state(8), object, now: now + 60000 }).error, /fresh GPS/, 'a position from before the phone was locked');
+  assert.match(knownDirection({ state: state(8), object: null, typed: null, now }).error, /Choose/);
+  // Typed, across north; too close; GPS too unsure.
+  const typed = knownDirection({ state: state(355), object: null, typed: 5, now });
+  assert.equal(knownRecord({ n: 2, known: typed, headings: [355], state: state(355) }).error, -10);
+  const close = knownDirection({ state: state(0), object: { lat: 59.8586 + 50 / 111195, lon: 17.6389, accuracy: 1 }, now });
+  assert.equal(knownRecord({ n: 3, known: close, headings: [0], state: state(0) }).why, 'too close');
+  const unsure = knownDirection({ state: state(0, { location: { fix: { ...at, accuracy: 20 } } }), object: { ...object, accuracy: 15 }, now });
+  assert.equal(knownRecord({ n: 4, known: unsure, headings: [0], state: state(0) }).why, 'GPS too unsure');
+  // Around north: a mean of 359 and 1 is 0, shown as 0, never 360.
+  assert.equal(knownRecord({ n: 5, known: { known: 359.97, source: 'typed', distance: null, gpsUncertainty: null }, headings: [359, 1], state: state(0) }).known, 0);
 
-  const log = new KnownDirectionLog();
-  for (const [known, error] of [[0, 6], [90, 8], [180, 7], [270, 9]]) log.add({ n: 0, source: 'typed', known, heading: known + error, error, accuracy: 10, tooClose: false, distanceM: null, gpsUncertaintyDeg: null, calibrationSuspect: null });
+  const log = new KnownDirectionLog([{ n: 7, source: 'typed', known: 0, heading: 6, error: 6, waverDeg: 1, usable: true, accuracy: 10, distanceM: null, gpsUncertaintyDeg: null }]);
+  assert.equal(log.nextNumber, 8, 'kept measurements continue the numbering after a reload');
+  for (const [known, error] of [[90, 8], [180, 7], [270, 9]]) log.add({ n: 0, source: 'typed', known, heading: known + error, error, waverDeg: 1, usable: true, accuracy: known === 270 ? null : 10, distanceM: null, gpsUncertaintyDeg: null });
+  log.add({ n: 0, source: 'gps', known: 45, heading: 85, error: 40, waverDeg: 1, usable: false, why: 'too close', accuracy: 10, distanceM: 50, gpsUncertaintyDeg: 4 });
   const k = log.summary();
-  assert.equal(k.meanErrorDeg, 7.5, 'the constant part');
-  assert.ok(k.spreadDeg > 1 && k.spreadDeg < 1.5, `the part that changes with direction: ${k.spreadDeg}`);
-  assert.equal(k.insideCone, 4);
-  assert.equal(k.directionsCoverDeg, 270);
-  assert.equal(log.lines().length, 4);
+  assert.equal(k.meanErrorDeg, 7.5, 'the constant part, without the unusable one');
+  assert.ok(k.spreadDeg > 1 && k.spreadDeg < 1.5, `the rest: ${k.spreadDeg}`);
+  assert.deepEqual([k.withCone, k.insideCone], [3, 3]);
+  assert.equal(k.directionsSpanDeg, 270);
+  assert.match(log.lines().at(-1), /not used: too close/);
 });
 
 test('coming back to the page: how fast direction and GPS work again (D-018)', async () => {
   const { ResumeStats } = await import('../demo/resume-stats.js');
+  const st = (compass, gps, fixTime) => ({ compass: { status: compass }, location: { status: gps, fix: { timestamp: fixTime } } });
   const r = new ResumeStats();
-  const st = (compass, gps, fixTime, gesture = false) => ({ compass: { status: compass, needsGesture: gesture }, location: { status: gps, fix: { timestamp: fixTime } } });
   r.update(0, 1000, st('ok', 'ok', 900), false);
   r.update(100, 1100, st('ok', 'ok', 900), true);
-  r.update(10100, 11100, st('ok', 'ok', 900), false);
-  r.update(10200, 11200, st('stale', 'ok', 900), false);
-  r.update(10500, 11500, st('ok', 'ok', 900), false);
-  assert.equal(r.summary().returns, 0, 'waiting for a fresh GPS fix');
-  r.update(12100, 13100, st('ok', 'ok', 13000), false);
-  assert.deepEqual(r.summary().list, ['hidden 10 s: compass after 0.4 s, GPS after 2 s']);
-  // An iPhone that needs a tap, and a GPS that does not come back.
-  r.update(20000, 21000, st('ok', 'ok', 20900), true);
-  r.update(25000, 26000, st('waiting', 'ok', 20900, true), false);
-  r.update(27000, 28000, st('ok', 'ok', 20900), false);
-  r.update(55000, 56000, st('ok', 'ok', 20900), false);
+  // The steady clock stopped while the phone slept; the wall clock says 120 s.
+  r.update(200, 121100, st('ok', 'ok', 900), false);
+  r.update(300, 121200, st('waiting', 'ok', 900), false);
+  r.update(600, 121500, st('ok', 'ok', 900), false);
+  assert.equal(r.summary().returns, 0, 'waiting for a newer GPS fix');
+  r.update(2200, 123100, st('ok', 'ok', 950), false);
+  assert.deepEqual(r.summary().list, ['hidden 120 s: compass after 0.4 s, GPS after 2 s']);
+  // Hidden again before it was back: interrupted, not a failure, and still expected next time.
+  r.update(3000, 124000, st('ok', 'ok', 950), true);
+  r.update(4000, 125000, st('waiting', 'ok', 950), false);
+  r.update(5000, 126000, st('waiting', 'ok', 950), true);
+  r.update(9000, 130000, st('waiting', 'ok', 950), false);
+  r.noteTap(9500);
+  r.update(9600, 130600, st('missing', 'ok', 950), false);
+  r.update(12000, 133000, st('ok', 'ok', 960), false);
   const s = r.summary();
-  assert.equal(s.returns, 2); assert.equal(s.neededTap, 1); assert.equal(s.notBack, 1);
-  assert.match(r.latest(), /compass after 2 s, GPS not back within 30 s \(needed a tap\)/);
+  assert.equal(s.interrupted, 1); assert.equal(s.notBack, 0); assert.equal(s.tapped, 1); assert.equal(s.problems, 1);
+  assert.match(s.list[1], /hidden again after 1 s/);
+  assert.match(r.latest(), /compass after 3 s, GPS after 3 s \(compass was missing\) \(tester tapped\)/);
+  // A page reloaded while hidden is recorded from the saved mark.
+  r.update(13000, 134000, st('ok', 'ok', 960), true);
+  const saved = JSON.parse(JSON.stringify(r.save()));
+  const after = new ResumeStats(saved, 200000, 50);
+  after.update(60, 200010, st('waiting', 'waiting', 960), false);
+  after.update(1050, 201000, st('ok', 'ok', 199500), false);
+  assert.match(after.latest(), /^page reloaded, hidden 66 s: compass after 1 s, GPS after 1 s/);
+  assert.equal(after.summary().returns, 4, 'the three earlier returns are kept');
 });

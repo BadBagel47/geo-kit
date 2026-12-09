@@ -307,29 +307,40 @@ try {
   });
 
   await check('known direction and coming back to the page (F-025, D-018)', async () => {
-    const page = await open('mode=aim&sim=1&north=magnetic');
+    const page = await open('mode=aim&sim=1');
     await page.getByRole('button', { name: 'Allow and start' }).click();
     await slider(page, 'beta', 90);
-    await page.waitForFunction(() => window.geoKit.getState().compass?.status === 'ok' && window.geoKit.getState().location?.fix);
+    await page.waitForFunction(() => window.geoKit.getState().compass?.status === 'ok' && window.geoKit.getState().direction.north === 'true');
     await page.getByRole('button', { name: 'Measure', exact: true }).click();
-    assert.match(await page.locator('#known-status').textContent(), /Set a known direction/);
-    // Stand at the object, then walk 200 m south of it and aim north at it.
-    await page.getByRole('button', { name: 'Target here' }).click();
+    assert.match(await page.locator('#known-status').textContent(), /Choose a saved object/);
+    // Stand at the object and save it, then walk 200 m south of it and aim north at it.
+    await page.getByRole('button', { name: 'Save object here' }).click();
+    assert.match(await page.locator('#known-choice').inputValue(), /object-0/);
     await slider(page, 'north', -200);
     await page.waitForFunction(() => window.geoKit.getState().location?.fix?.lat < 59.857);
+    // True north is about 7.7° east of magnetic here: turn the phone so the true heading is 0.
+    const decl = await page.evaluate(() => window.geoKit.getState().direction.declination);
+    await slider(page, 'alpha', Math.round(decl));
+    await page.waitForFunction(() => { const h = window.geoKit.getState().direction.heading; return Math.min(h, 360 - h) < 0.6; });
     await page.getByRole('button', { name: 'Measure', exact: true }).click();
-    await page.locator('#known-list li').first().waitFor();
-    assert.match(await page.locator('#known-list li').first().textContent(), /200 m away: known 0°, compass 0° \(\+0°\)/);
+    await page.waitForFunction(() => /Measured #1/.test(document.querySelector('#known-status').textContent), null, { timeout: 5000 });
+    assert.match(await page.locator('#known-list li').first().textContent(), /#1 200 m away: known 0°, compass (359\.\d|0(\.\d)?)° \([+-]0(\.\d)?°\), waver ±/);
     // The compass now points 10° west of the object.
-    await slider(page, 'alpha', 10);
-    await page.waitForFunction(() => Math.abs(window.geoKit.getState().direction.heading - 350) < 0.05);
+    await slider(page, 'alpha', Math.round(decl) + 10);
+    await page.waitForFunction(() => { const h = window.geoKit.getState().direction.heading; return Math.abs(h - 350) < 0.6; });
     await page.getByRole('button', { name: 'Measure', exact: true }).click();
-    await page.waitForFunction(() => document.querySelectorAll('#known-list li').length === 2);
-    assert.match(await page.locator('#known-list li').nth(1).textContent(), /compass 350° \(-10°\)/);
-    assert.match(await page.locator('#known-status').textContent(), /Average error -5°/);
+    await page.waitForFunction(() => document.querySelectorAll('#known-list li').length === 2, null, { timeout: 5000 });
+    assert.match(await page.locator('#known-list li').nth(1).textContent(), /\(-(9|10)(\.\d)?°\)/);
+    assert.match(await page.locator('#known-summary').textContent(), /Average error -5(\.\d)?°/);
     assert.ok(!(await page.locator('#known-list').textContent()).includes('59.85'), 'no positions on the page list');
     await page.locator('#known-list').screenshot({ path: join(shots, 'known-direction.png') });
+    // The measurements survive a reload.
+    await page.reload();
+    await page.locator('#known-list li').nth(1).waitFor();
     // The page is hidden for a while (phone locked), then shown again.
+    await page.getByRole('button', { name: 'Allow and start' }).click().catch(() => {});
+    await slider(page, 'beta', 90);
+    await page.waitForFunction(() => window.geoKit.getState().compass?.status === 'ok' && window.geoKit.getState().location?.status === 'ok');
     await page.evaluate(() => {
       window.__hidden = true;
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden });

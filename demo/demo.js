@@ -1,7 +1,7 @@
 // geo-kit test page. Plain JavaScript on top of the built library in ../dist.
 import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, AimMonitor, aimableDirection, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, accuracyCone, VERSION } from '../dist/index.js';
 import { startGeoKitPlaytest } from './playtest.js';
-import { measureKnownDirection, KnownDirectionLog } from './known-direction.js';
+import { compassProblem, knownDirection, knownRecord, KnownDirectionLog, KNOWN_MEASURE_MS } from './known-direction.js';
 import { ResumeStats } from './resume-stats.js';
 
 const params = new URLSearchParams(location.search);
@@ -115,49 +115,103 @@ function offset(from, bearing, metres) {
   const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
   return { lat: p2 * 180 / Math.PI, lon: l2 * 180 / Math.PI };
 }
-// "here" targets mark an object's place (F-025 measures against them); "ahead" targets come
-// from the compass itself, so they cannot test it.
-document.getElementById('target-here').onclick = () => { const f = kit.getState().location?.fix; if (f) setTarget({ lat: f.lat, lon: f.lon, accuracy: Math.round(f.accuracy), kind: 'here' }); };
+document.getElementById('target-here').onclick = () => { const f = kit.getState().location?.fix; if (f) setTarget({ lat: f.lat, lon: f.lon }); };
 document.getElementById('target-ahead').onclick = () => {
   const s = kit.getState(); const f = s.location?.fix;
-  if (f) setTarget({ ...offset(f, s.direction.heading ?? 0, 40), kind: 'ahead' });
+  if (f) setTarget(offset(f, s.direction.heading ?? 0, 40));
 };
 document.getElementById('target-clear').onclick = () => setTarget(null);
 
 // ---------- Known direction (F-025): the compass's real error ----------
-const known = new KnownDirectionLog();
-let knownCount = 0;
+// Saved objects are positions and stay in this browser; the measurements hold only directions
+// and differences, and are kept so a reload during the long walk does not lose them.
+const OBJECTS_KEY = 'geo-kit-demo-known-objects', RECORDS_KEY = 'geo-kit-demo-known-records';
+const readJson = key => { try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; } };
+let objects = Array.isArray(readJson(OBJECTS_KEY)) ? readJson(OBJECTS_KEY) : [];
+const known = new KnownDirectionLog(readJson(RECORDS_KEY) ?? []);
 const knownStatus = document.getElementById('known-status');
+const knownSummaryEl = document.getElementById('known-summary');
 const knownList = document.getElementById('known-list');
+const knownChoice = document.getElementById('known-choice');
+let measuring = false;
+function renderKnownChoice() {
+  const keep = knownChoice.value;
+  knownChoice.innerHTML = '';
+  const add = (value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; knownChoice.append(o); };
+  objects.forEach((o, i) => add(`object-${i}`, `Object ${i + 1} (saved ${o.time}, ±${o.accuracy} m)`));
+  if (skyTarget?.source === 'typed') add('typed', `Typed direction ${Math.round(skyTarget.heading) % 360}° (Sky target)`);
+  if (!knownChoice.options.length) add('', '(save an object or type a direction)');
+  if ([...knownChoice.options].some(o => o.value === keep)) knownChoice.value = keep;
+}
 function renderKnown() {
   knownList.innerHTML = '';
   for (const line of known.lines()) { const li = document.createElement('li'); li.textContent = line; knownList.append(li); }
   const k = known.summary();
-  if (k.usable >= 2) knownStatus.textContent = `Average error ${k.meanErrorDeg >= 0 ? '+' : ''}${k.meanErrorDeg}° (the same in every direction), varying ±${k.spreadDeg}° with direction; ${k.insideCone} of ${k.usable} inside the cone.`;
+  knownSummaryEl.textContent = k.usable >= 2
+    ? `Average error ${k.meanErrorDeg >= 0 ? '+' : ''}${k.meanErrorDeg}° (the same in every direction), the rest varies ±${k.spreadDeg}° (with direction, plus noise); ${k.insideCone} of ${k.withCone} inside the cone.`
+    : '';
+  localStorage.setItem(RECORDS_KEY, JSON.stringify(known.records));
 }
-document.getElementById('known-measure').onclick = () => {
-  const typed = skyTarget && skyTarget.source === 'typed' ? skyTarget.heading : null;
-  const result = measureKnownDirection({ state: kit.getState(), diagnostics: kit.getDiagnostics(), gpsTarget: target, typed, n: knownCount + 1 });
-  if (result.error) { knownStatus.textContent = result.error; return; }
-  knownCount++;
-  known.add(result.record);
-  kit.markProblem(`known direction #${result.record.n}`);
-  playtest?.recorder?.record('known', result.record);
-  knownStatus.textContent = result.record.tooClose ? 'Measured, but closer than 150 m: the GPS error may be larger than the compass error.' : 'Measured.';
+document.getElementById('known-save').onclick = () => {
+  const s = kit.getState(); const fix = s.location?.fix;
+  if (!fix || !['ok', 'weak'].includes(s.location.status)) { knownStatus.textContent = 'Waiting for GPS.'; return; }
+  if (objects.length >= 6) { knownStatus.textContent = 'Six objects are saved; forget them to start over.'; return; }
+  objects.push({ lat: fix.lat, lon: fix.lon, accuracy: Math.round(fix.accuracy), time: new Date().toTimeString().slice(0, 5) });
+  localStorage.setItem(OBJECTS_KEY, JSON.stringify(objects));
+  knownStatus.textContent = fix.accuracy > 10 ? `Object ${objects.length} saved, but GPS was ±${Math.round(fix.accuracy)} m: wait for under 10 m and save it again for a better result.` : `Object ${objects.length} saved.`;
+  renderKnownChoice(); knownChoice.value = `object-${objects.length - 1}`;
+};
+document.getElementById('known-forget').onclick = () => { objects = []; localStorage.removeItem(OBJECTS_KEY); renderKnownChoice(); knownStatus.textContent = 'Objects forgotten.'; };
+document.getElementById('known-measure').onclick = async () => {
+  if (measuring) return;
+  const choice = knownChoice.value;
+  const object = choice.startsWith('object-') ? objects[Number(choice.slice(7))] : null;
+  const typed = choice === 'typed' && skyTarget?.source === 'typed' ? skyTarget.heading : null;
+  const problem = compassProblem(kit.getState());
+  if (problem) { knownStatus.textContent = problem; return; }
+  const before = knownDirection({ state: kit.getState(), object, typed });
+  if (before.error) { knownStatus.textContent = before.error; return; }
+  // Average the heading over a second, so the compass's waver is measured apart from its error.
+  measuring = true;
+  knownStatus.textContent = 'Measuring: hold still…';
+  const headings = [];
+  const started = performance.now();
+  while (performance.now() - started < KNOWN_MEASURE_MS) {
+    const problemNow = compassProblem(kit.getState());
+    if (problemNow) { measuring = false; knownStatus.textContent = problemNow; return; }
+    headings.push(kit.getState().direction.heading);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  measuring = false;
+  const state = kit.getState();
+  const dir = knownDirection({ state, object, typed });
+  if (dir.error) { knownStatus.textContent = dir.error; return; }
+  const record = knownRecord({ n: known.nextNumber, known: dir, headings, state, diagnostics: kit.getDiagnostics() });
+  known.add(record);
+  kit.markProblem(`known direction #${record.n}`);
+  playtest?.recorder?.record('known', record);
+  knownStatus.textContent = `Measured #${record.n} against ${dir.source === 'gps' ? 'the saved object' : 'the typed direction'}`
+    + (record.why === 'too close' ? ': closer than 150 m, so it is not used (the GPS error may be larger than the compass error).'
+      : record.why === 'GPS too unsure' ? `: the GPS makes the known direction unsure by ±${record.gpsUncertaintyDeg}°, so it is not used. Stand further away or wait for better GPS.` : '.');
   renderKnown();
 };
-document.getElementById('known-clear').onclick = () => { known.clear(); knownCount = 0; knownStatus.textContent = ''; renderKnown(); };
+document.getElementById('known-clear').onclick = () => { known.clear(); knownStatus.textContent = ''; renderKnown(); };
 /** For the Playtest summary: directions and differences only. */
 function knownSummary() {
   return { ...known.summary(), list: known.lines().slice(-10) };
 }
 
 // ---------- Coming back to the page (D-018): how fast direction and GPS work again ----------
-const resume = new ResumeStats();
+// Saved in this browser, so a page reloaded or thrown away while hidden is recorded too.
+const RESUME_KEY = 'geo-kit-demo-resume';
+const resume = new ResumeStats(readJson(RESUME_KEY), Date.now(), performance.now());
+const saveResume = () => { try { localStorage.setItem(RESUME_KEY, JSON.stringify(resume.save())); } catch { /* storage full or blocked */ } };
 const feedResume = () => resume.update(performance.now(), Date.now(), kit.getState(), document.hidden);
-document.addEventListener('visibilitychange', feedResume);
+document.addEventListener('visibilitychange', () => { feedResume(); saveResume(); });
+window.addEventListener('pagehide', saveResume);
+document.addEventListener('pointerdown', () => resume.noteTap(performance.now()), { capture: true });
 kit.subscribe(feedResume);
-setInterval(feedResume, 500);
+setInterval(() => { feedResume(); saveResume(); }, 500);
 
 // ---------- Sky target (F-024): a direction to point at, not a position ----------
 const SKY_KEY = 'geo-kit-demo-sky-target';
@@ -177,9 +231,13 @@ function setSkyTarget(next) {
   skyResult = { onTarget: false, angle: null, right: null, up: null };
   if (skyTarget) localStorage.setItem(SKY_KEY, JSON.stringify(skyTarget)); else localStorage.removeItem(SKY_KEY);
   skyForm.heading.value = skyTarget ? String(Math.round(skyTarget.heading) % 360) : '';
+  delete skyForm.dataset.edited;
+  renderKnownChoice();
   skyForm.pitch.value = skyTarget && skyTarget.pitch !== null ? String(Math.round(skyTarget.pitch)) : '';
 }
 try { setSkyTarget(JSON.parse(localStorage.getItem(SKY_KEY) ?? 'null')); } catch { setSkyTarget(null); }
+renderKnownChoice();
+renderKnown();
 document.getElementById('sky-here').onclick = () => {
   const d = kit.getState().direction;
   if (d.heading === null) return;
@@ -187,11 +245,15 @@ document.getElementById('sky-here').onclick = () => {
   render();
 };
 document.getElementById('sky-clear').onclick = () => { setSkyTarget(null); render(); };
+// A direction counts as typed only when the tester edited the field; "Target where I point"
+// fills it from the compass, and measuring against that would compare the compass with itself.
+skyForm.heading.addEventListener('input', () => { skyForm.dataset.edited = '1'; });
 skyForm.addEventListener('submit', event => {
   event.preventDefault();
   const h = Number(skyForm.heading.value), p = skyForm.pitch.value === '' ? NaN : Number(skyForm.pitch.value);
   if (skyForm.heading.value === '' || !Number.isFinite(h)) return;
-  setSkyTarget({ heading: ((h % 360) + 360) % 360, pitch: withPitch && Number.isFinite(p) ? Math.max(-90, Math.min(90, p)) : null, source: 'typed' });
+  const source = skyForm.dataset.edited === '1' ? 'typed' : (skyTarget?.source ?? 'pointed');
+  setSkyTarget({ heading: ((h % 360) + 360) % 360, pitch: withPitch && Number.isFinite(p) ? Math.max(-90, Math.min(90, p)) : null, source });
   render();
 });
 const describeSky = t => `${Math.round(t.heading) % 360}°${t.pitch === null ? '' : `, ${Math.abs(Math.round(t.pitch))}° ${t.pitch >= 0 ? 'up' : 'down'}`}`;
