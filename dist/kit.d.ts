@@ -92,6 +92,7 @@ export declare class GeoKit {
     private declinationAt;
     private readonly trace;
     private readonly windows;
+    private lastSuspectFreeze;
     private traceTimer;
     constructor(options?: GeoKitOptions);
     /** Current state. Same object until something changes (safe for useSyncExternalStore). */

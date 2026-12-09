@@ -102,11 +102,13 @@ export class FieldStats {
 
   noteSuspect(now, suspect) {
     const x = this.suspect;
-    if (suspect && x.since === null) {
-      x.since = now; x.count++;
+    if (suspect && (x.since === null || x.reason !== suspect.reason)) {
+      // A new suspicion, or one whose reason became the stronger one: both are counted.
+      if (x.since === null) { x.since = now; x.count++; }
+      x.reason = suspect.reason;
       x.reasons[suspect.reason] = (x.reasons[suspect.reason] ?? 0) + 1;
     } else if (!suspect && x.since !== null) {
-      x.ms += now - x.since; x.longestMs = Math.max(x.longestMs, now - x.since); x.since = null;
+      x.ms += now - x.since; x.longestMs = Math.max(x.longestMs, now - x.since); x.since = null; x.reason = null;
     }
   }
 

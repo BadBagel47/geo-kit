@@ -164,9 +164,11 @@ export class FrozenWindows {
             return false;
         }
         this.windows.push({ t, reason, also: [], before: recent.slice(-this.beforeCount), after: [] });
-        // Keep the first window and the newest ones.
-        if (this.windows.length > this.maxWindows)
-            this.windows.splice(1, 1);
+        // Keep the first window and the newest ones; a moment the player marked is kept longest.
+        if (this.windows.length > this.maxWindows) {
+            const unmarked = this.windows.findIndex((w, i) => i > 0 && !w.reason.startsWith('marked'));
+            this.windows.splice(unmarked > 0 && unmarked < this.windows.length - 1 ? unmarked : 1, 1);
+        }
         return true;
     }
     export() {

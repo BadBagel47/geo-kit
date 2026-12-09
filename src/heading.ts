@@ -255,6 +255,8 @@ export class HeadingController {
         // Prefer orientation events while they flow; the sensor only fills gaps.
         if (performance.now() - this.orientationSeenAt < 500) return;
         const out = this.tracker.pushQuaternion(sensor.quaternion, performance.now(), screenAngle());
+        // F-023 is judged from orientation events only; on the sensor fallback it is unknown.
+        this.clearSuspicion();
         this.log?.({ kind: 'sensor', quaternion: sensor.quaternion, heading: out?.heading, valid: out?.valid });
         if (out) this.accept(out, 'sensor');
       });
@@ -297,7 +299,8 @@ export class HeadingController {
     const before = this.suspect;
     if (before?.since === next?.since && before?.reason === next?.reason) return;
     this.suspect = next;
-    this.onSuspect?.(next, before);
+    // Diagnostics must never stop the heading or its state from updating.
+    try { this.onSuspect?.(next, before); } catch { /* diagnostics only */ }
   }
 
   private tick(session: number): void {
@@ -327,7 +330,9 @@ export class HeadingController {
   }
 
   private onVisibility = (): void => {
-    if (typeof document === 'undefined' || document.hidden) return;
+    if (typeof document === 'undefined') return;
+    // Nothing is measured while the page is hidden, so a suspicion must not run on (F-023).
+    if (document.hidden) { this.clearSuspicion(); return; }
     // Coming back to the page: resubscribe so sensors restart, without asking again.
     if (this.running || ['stale', 'missing', 'no-north'].includes(this.state.status)) {
       if (this.granted) this.listen(++this.session);

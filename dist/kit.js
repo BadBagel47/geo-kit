@@ -8,6 +8,8 @@ import { LocationController } from './location.js';
 import { magneticDeclination } from './wmm.js';
 import { angleDelta, distanceMeters, normalizeDegrees } from './math.js';
 import { ACCURACY_MAX_DEGREES } from './accuracy.js';
+/** A calibration suspicion (F-023) freezes a window at most this often. */
+const SUSPECT_FREEZE_EVERY_MS = 120000;
 /** A single heading change at least this large freezes the dense readings around it (F-019). */
 const LARGE_STEP_DEGREES = 15;
 function detectDevice() {
@@ -47,6 +49,7 @@ export class GeoKit {
         this.notifyQueued = false;
         this.declination = null;
         this.declinationAt = null;
+        this.lastSuspectFreeze = -Infinity;
         this.traceTimer = null;
         /** Current state. Same object until something changes (safe for useSyncExternalStore). */
         this.getState = () => this.state;
@@ -257,8 +260,12 @@ export class GeoKit {
     noteSuspect(now, before) {
         const t = typeof performance === 'undefined' ? 0 : performance.now();
         this.trace?.transition(t, 'calibrationSuspect', before?.reason ?? null, now?.reason ?? null);
-        if (now && !before)
+        // At most one frozen window per SUSPECT_FREEZE_EVERY_MS, so a flapping suspicion cannot
+        // push out the windows of other moments.
+        if (now && !before && t - this.lastSuspectFreeze >= SUSPECT_FREEZE_EVERY_MS) {
+            this.lastSuspectFreeze = t;
             this.freeze(`calibration-suspect:${now.reason}`);
+        }
     }
     useTrueNorth() { return this.options.trueNorth !== false; }
     /** Recompute the declination for the first fix and after moving more than 5 km. */

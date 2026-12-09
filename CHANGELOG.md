@@ -12,7 +12,7 @@ The release workflow uses the section of a version as its release note, so write
 
 New feature (old code keeps working).
 
-- Pointing at a target direction, e.g. in the sky or on the ground (F-024): `aimOffset(direction, target)` gives how far the phone points from it (`right`, `up` and the real `angle` between them), and `AimMonitor` says when the player is on target: within 5° for 1 second by default, left only beyond 8° so it does not flicker; all three values can be changed per project.
+- Pointing at a target direction, e.g. in the sky or on the ground (F-024): `aimOffset(direction, target)` gives how far the phone points from it (`right`, `up` and the real `angle` between them), and `AimMonitor` says when the player is on target: within 5° for 1 second by default, left only beyond 8° so it does not flicker; all three values can be changed per project. Feed it `aimableDirection(kit.getState())`, so only live compass readings count.
 - Adaptive smoothing as an option (F-024): `smoothing: 'adaptive'` is steadier while the phone is held still and quick when it turns (from noxari). Off by default, so directions behave as before.
 - Suspected uncalibrated compass on Android, measured only (F-023): `kit.getDiagnostics().calibrationSuspect` (`{ since, reason }` or null), in the report's trace (`calSuspect`), transitions and frozen windows. Nothing is shown to players, `needsCalibration` and the heading are unchanged; not measured with `diagnostics: false` or on iPhone.
 - Projects choose their features (D-017): the rule and a table of every feature, its default and how to leave it out, in docs/INTEGRATION.md section 9.

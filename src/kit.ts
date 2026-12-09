@@ -11,6 +11,8 @@ import { magneticDeclination } from './wmm.js';
 import { angleDelta, distanceMeters, normalizeDegrees } from './math.js';
 import { ACCURACY_MAX_DEGREES } from './accuracy.js';
 
+/** A calibration suspicion (F-023) freezes a window at most this often. */
+const SUSPECT_FREEZE_EVERY_MS = 120_000;
 /** A single heading change at least this large freezes the dense readings around it (F-019). */
 const LARGE_STEP_DEGREES = 15;
 
@@ -128,6 +130,7 @@ export class GeoKit {
   private declinationAt: { lat: number; lon: number } | null = null;
   private readonly trace: SessionTrace | null;
   private readonly windows: FrozenWindows | null;
+  private lastSuspectFreeze = -Infinity;
   private traceTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly options: GeoKitOptions = {}) {
@@ -347,7 +350,12 @@ export class GeoKit {
   private noteSuspect(now: CalibrationSuspect | null, before: CalibrationSuspect | null): void {
     const t = typeof performance === 'undefined' ? 0 : performance.now();
     this.trace?.transition(t, 'calibrationSuspect', before?.reason ?? null, now?.reason ?? null);
-    if (now && !before) this.freeze(`calibration-suspect:${now.reason}`);
+    // At most one frozen window per SUSPECT_FREEZE_EVERY_MS, so a flapping suspicion cannot
+    // push out the windows of other moments.
+    if (now && !before && t - this.lastSuspectFreeze >= SUSPECT_FREEZE_EVERY_MS) {
+      this.lastSuspectFreeze = t;
+      this.freeze(`calibration-suspect:${now.reason}`);
+    }
   }
 
   private useTrueNorth(): boolean { return this.options.trueNorth !== false; }

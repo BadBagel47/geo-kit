@@ -1,3 +1,4 @@
+import type { GeoKitState } from './kit.js';
 /** Where the phone points: `kit.getState().direction` fits. */
 export type AimDirection = {
     heading: number | null;
@@ -21,9 +22,10 @@ export type AimOffset = {
     angle: number;
 };
 /**
- * How far the phone points from a target direction. Null when there is no heading. Up/down
- * is used only when both the direction and the target have a pitch; otherwise the result is
- * by compass direction only (`up` is null).
+ * How far the phone points from a target direction. Null when there is no heading, and when
+ * the target has a height (pitch) but the direction has none (e.g. the game did not turn on
+ * `pitch`, or the direction is a GPS course): a sky target cannot be judged by compass
+ * direction alone. A target without pitch is judged by compass direction only (`up` is null).
  */
 export declare function aimOffset(direction: AimDirection, target: AimTarget): AimOffset | null;
 /** "On target" when within this many degrees ... (owner's decision 2026-12-09). */
@@ -32,6 +34,13 @@ export declare const AIM_TOLERANCE_DEGREES = 5;
 export declare const AIM_HOLD_MS = 1000;
 /** Once on target, it is left only beyond the tolerance plus this many degrees. */
 export declare const AIM_EXIT_MARGIN_DEGREES = 3;
+/**
+ * The direction to feed `AimMonitor` from `kit.getState()`: only a live compass reading
+ * (status "ok"). Null while the compass is stale, the pose is unusable (the heading shown is
+ * then only held) or the direction comes from the GPS course, so a frozen or borrowed heading
+ * never counts as pointing at the target.
+ */
+export declare function aimableDirection(state: GeoKitState): AimDirection | null;
 export type AimOptions = {
     target: AimTarget;
     /** Angle (degrees) from the target that counts as pointing at it. Default 5. */
@@ -43,6 +52,12 @@ export type AimOptions = {
      * at the edge does not make it flicker. Default 3 (degrees).
      */
     exitMargin?: number;
+    /**
+     * Updates further apart than this (ms) restart the hold, since nothing is known in between.
+     * Default the larger of 500 and `holdMs`. Call `update()` on every change and on a timer of
+     * at most a quarter of `holdMs`: geo-kit sends no change while the reading is steady.
+     */
+    maxGapMs?: number;
 };
 export type AimResult = {
     onTarget: boolean;
@@ -64,11 +79,16 @@ export declare class AimMonitor {
     private readonly tolerance;
     private readonly holdMs;
     private readonly exitAngle;
+    private readonly maxGapMs;
     private withinSince;
+    private lastTime;
     private on;
     constructor(options: AimOptions);
     get isOnTarget(): boolean;
     reset(): void;
-    /** Feed the current direction (e.g. on every state change). `time` in ms, default Date.now(). */
+    /**
+     * Feed the current direction, best `aimableDirection(kit.getState())`, on every state change
+     * and on a timer (see `maxGapMs`). `time` in ms on a steady clock, default `performance.now()`.
+     */
     update(direction: AimDirection | null, time?: number): AimResult;
 }

@@ -1,5 +1,5 @@
 export { GeoKit } from './kit.js';
-export { aimOffset, AimMonitor, AIM_TOLERANCE_DEGREES, AIM_HOLD_MS, AIM_EXIT_MARGIN_DEGREES } from './aim.js';
+export { aimOffset, aimableDirection, AimMonitor, AIM_TOLERANCE_DEGREES, AIM_HOLD_MS, AIM_EXIT_MARGIN_DEGREES } from './aim.js';
 export { CalibrationSuspicion, SUSPECT_WINDOW_MS, SUSPECT_STILL_DEGREES, SUSPECT_OFFSET_DRIFT_DEGREES, SUSPECT_WIDE_ACCURACY_DEGREES, SUSPECT_CLEAR_MS, } from './calibration.js';
 export { SessionTrace, StreamComparison, FrozenWindows } from './diagnostics.js';
 export { isFresh } from './location.js';

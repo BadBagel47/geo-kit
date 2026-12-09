@@ -39,8 +39,13 @@ export class HeadingController {
         this.estimator = new HeadingAccuracyEstimator();
         this.suspect = null;
         this.onVisibility = () => {
-            if (typeof document === 'undefined' || document.hidden)
+            if (typeof document === 'undefined')
                 return;
+            // Nothing is measured while the page is hidden, so a suspicion must not run on (F-023).
+            if (document.hidden) {
+                this.clearSuspicion();
+                return;
+            }
             // Coming back to the page: resubscribe so sensors restart, without asking again.
             if (this.running || ['stale', 'missing', 'no-north'].includes(this.state.status)) {
                 if (this.granted)
@@ -220,6 +225,8 @@ export class HeadingController {
                 if (performance.now() - this.orientationSeenAt < 500)
                     return;
                 const out = this.tracker.pushQuaternion(sensor.quaternion, performance.now(), screenAngle());
+                // F-023 is judged from orientation events only; on the sensor fallback it is unknown.
+                this.clearSuspicion();
                 this.log?.({ kind: 'sensor', quaternion: sensor.quaternion, heading: out?.heading, valid: out?.valid });
                 if (out)
                     this.accept(out, 'sensor');
@@ -262,7 +269,11 @@ export class HeadingController {
         if (before?.since === next?.since && before?.reason === next?.reason)
             return;
         this.suspect = next;
-        this.onSuspect?.(next, before);
+        // Diagnostics must never stop the heading or its state from updating.
+        try {
+            this.onSuspect?.(next, before);
+        }
+        catch { /* diagnostics only */ }
     }
     tick(session) {
         if (session !== this.session || !this.running || document.hidden)

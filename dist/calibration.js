@@ -20,17 +20,20 @@ export const SUSPECT_WINDOW_MS = 5000;
 /** The phone is still when the relative stream's heading and pitch each stay within this many degrees over the window. */
 export const SUSPECT_STILL_DEGREES = 3;
 /**
- * Signal 1: the stream offset moves by more than this many degrees from the window's oldest
- * second to its newest (mean values), while still.
+ * Signal 1: the stream offset moves by more than this many degrees, while still: from the
+ * window's oldest second to its newest, or from the first second of the still period to the
+ * newest second (so a slow drift is caught too). Mean values of one second each.
  */
 export const SUSPECT_OFFSET_DRIFT_DEGREES = 10;
 const SUSPECT_EDGE_MS = 1000;
-/** Each of those two seconds needs at least this many readings with an offset. */
-const SUSPECT_EDGE_READINGS = 3;
+/** Each of those seconds needs at least this many readings with an offset. */
+const SUSPECT_EDGE_READINGS = 8;
+/** Readings further apart than this (ms) restart the window: nothing is known in between. */
+const SUSPECT_MAX_GAP_MS = 500;
 /** Signal 2: the estimated accuracy is at least this many ± degrees through the whole window, while still. */
 export const SUSPECT_WIDE_ACCURACY_DEGREES = 30;
-/** The suspicion ends when no signal has been active for this long, in ms. */
-export const SUSPECT_CLEAR_MS = 2000;
+/** The suspicion ends when no signal has been active for this long, in ms (long enough not to flap). */
+export const SUSPECT_CLEAR_MS = 5000;
 export class CalibrationSuspicion {
     constructor() {
         this.entries = [];
@@ -38,16 +41,30 @@ export class CalibrationSuspicion {
         this.coveredSince = null;
         this.suspect = null;
         this.lastActive = -Infinity;
+        /** Mean offset of the first second of the current still period, or null while moving. */
+        this.anchor = null;
+        /** The relative heading and pitch when the anchor was set: the still period ends when they move away. */
+        this.anchorPose = null;
     }
-    reset() { this.entries = []; this.coveredSince = null; this.suspect = null; this.lastActive = -Infinity; }
+    reset() { this.entries = []; this.coveredSince = null; this.suspect = null; this.lastActive = -Infinity; this.anchor = null; this.anchorPose = null; }
     get() { return this.suspect && { ...this.suspect }; }
     /** Feed one reading per north-referenced sample. Returns the current suspicion or null. */
     update(reading, time) {
-        if (reading.relativeHeading === null || reading.relativePitch === null) {
+        if (reading.relativeHeading === null || reading.relativePitch === null || !Number.isFinite(time)) {
             // Without the relative stream nothing can be judged; a short gap also restarts the window.
             this.entries = [];
             this.coveredSince = null;
+            this.anchor = null;
+            this.anchorPose = null;
             return this.settle(null, time);
+        }
+        const last = this.entries[this.entries.length - 1];
+        if (last && (time < last.t || time - last.t > SUSPECT_MAX_GAP_MS)) {
+            // A pause in the readings (or a clock going back): the window must be covered afresh.
+            this.entries = [];
+            this.coveredSince = null;
+            this.anchor = null;
+            this.anchorPose = null;
         }
         this.coveredSince ?? (this.coveredSince = time);
         this.entries.push({ t: time, offset: reading.offset, heading: reading.relativeHeading, pitch: reading.relativePitch, estimate: reading.accuracyEstimate });
@@ -72,40 +89,58 @@ export class CalibrationSuspicion {
                 wide = false;
         }
         const still = hMax - hMin <= SUSPECT_STILL_DEGREES && pMax - pMin <= SUSPECT_STILL_DEGREES;
+        // The still period also ends when the phone has crept away from where it began (or the
+        // gyro drifted): a slowly drifting gyro under a correct compass is no compass problem.
+        const pose = this.anchorPose;
+        const newest = this.entries[this.entries.length - 1];
+        if (!still || (pose && (Math.abs(angleDelta(pose.heading, newest.heading)) > SUSPECT_STILL_DEGREES
+            || Math.abs(newest.pitch - pose.pitch) > SUSPECT_STILL_DEGREES))) {
+            this.anchor = null;
+            this.anchorPose = null;
+        }
         const reason = !still ? null
             : this.offsetDrifted(time) ? 'offset-drift'
                 : wide ? 'wide-accuracy' : null;
         return this.settle(reason, time);
     }
     /**
-     * Signal 1: the mean offset of the window's newest second against its oldest second. It must
-     * also stand out from the readings' own spread, so a compass that only wavers (signal 2) is
-     * not taken for one that moved.
+     * Signal 1: the mean offset of the newest second against the oldest second of the window,
+     * and against the first second of the still period (the anchor, for slow drifts). The
+     * change must also be larger than the spread within each of those seconds, so a compass
+     * that only wavers (signal 2) is not taken for one that moved. Readings at sensor rates are
+     * strongly correlated, so the spread is the peak-to-peak range, not a standard error.
      */
     offsetDrifted(time) {
         const base = this.entries.find(e => e.offset !== null)?.offset ?? null;
         if (base === null)
             return false;
-        const stats = (from, to) => {
-            let n = 0, sum = 0, squares = 0;
+        const second = (from) => {
+            let n = 0, sum = 0, min = Infinity, max = -Infinity;
             for (const e of this.entries) {
-                if (e.offset === null || e.t < from || e.t > to)
+                if (e.offset === null || e.t < from || e.t > from + SUSPECT_EDGE_MS)
                     continue;
                 const o = angleDelta(base, e.offset);
                 n++;
                 sum += o;
-                squares += o * o;
+                if (o < min)
+                    min = o;
+                if (o > max)
+                    max = o;
             }
-            const mean = n ? sum / n : 0;
-            return { n, mean, variance: n > 1 ? Math.max(0, squares - n * mean * mean) / (n - 1) : 0 };
+            return n < SUSPECT_EDGE_READINGS ? null : { mean: sum / n, range: max - min };
         };
-        const old = stats(time - SUSPECT_WINDOW_MS, time - SUSPECT_WINDOW_MS + SUSPECT_EDGE_MS);
-        const recent = stats(time - SUSPECT_EDGE_MS, time);
-        if (old.n < SUSPECT_EDGE_READINGS || recent.n < SUSPECT_EDGE_READINGS)
+        const old = second(time - SUSPECT_WINDOW_MS);
+        const recent = second(time - SUSPECT_EDGE_MS);
+        if (!old || !recent)
             return false;
-        const drift = Math.abs(recent.mean - old.mean);
-        const standardError = Math.sqrt(old.variance / old.n + recent.variance / recent.n);
-        return drift > SUSPECT_OFFSET_DRIFT_DEGREES && drift > 4 * standardError;
+        // The window has just become still: its oldest second starts the still period.
+        if (this.anchor === null) {
+            this.anchor = (base + old.mean + 360) % 360;
+            this.anchorPose = { heading: this.entries[0].heading, pitch: this.entries[0].pitch };
+        }
+        const moved = (drift, ...ranges) => drift > SUSPECT_OFFSET_DRIFT_DEGREES && ranges.every(r => drift > r);
+        const fromAnchor = Math.abs(angleDelta(this.anchor, (base + recent.mean + 360) % 360));
+        return moved(Math.abs(recent.mean - old.mean), old.range, recent.range) || moved(fromAnchor, recent.range);
     }
     settle(reason, time) {
         if (reason) {

@@ -271,8 +271,12 @@ try {
     assert.ok(report.windows.some(w => w.reason === 'calibration-suspect:offset-drift'), 'a frozen window');
     assert.ok(report.trace.columns.includes('calSuspect'));
     assert.ok(!JSON.stringify(report).includes('59.85') && !JSON.stringify(report).includes('17.63'), 'no coordinates in the report');
-    // It ends when the two streams agree again for a while.
-    await page.waitForFunction(() => window.geoKit.getDiagnostics().calibrationSuspect === null, null, { timeout: 15000 });
+    // A lasting step stays suspected while the phone is still; once the phone has been turned
+    // and held still again, the streams agree from there and it ends.
+    await page.waitForTimeout(1500);
+    assert.equal(await page.evaluate(() => window.geoKit.getDiagnostics().calibrationSuspect?.reason), 'offset-drift');
+    await slider(page, 'alpha', 60);
+    await page.waitForFunction(() => window.geoKit.getDiagnostics().calibrationSuspect === null, null, { timeout: 20000 });
     await page.waitForFunction(() => window.geoKit.exportReport().transitions.some(t => t.what === 'calibrationSuspect' && t.to === null));
     // A compass that wavers widely while the phone is still: the weaker signal.
     await slider(page, 'noise', 40);

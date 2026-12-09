@@ -1,5 +1,5 @@
 // geo-kit test page. Plain JavaScript on top of the built library in ../dist.
-import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, AimMonitor, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, accuracyCone, VERSION } from '../dist/index.js';
+import { GeoKit, mountGeoKitUI, themes, ZoneMonitor, AimMonitor, aimableDirection, distanceMeters, bearingDegrees, relativeBearing, continuousAngle, accuracyCone, VERSION } from '../dist/index.js';
 import { startGeoKitPlaytest } from './playtest.js';
 
 const params = new URLSearchParams(location.search);
@@ -250,7 +250,8 @@ function renderSky(s) {
   skyGuide.hidden = !aim;
   if (!aim) return;
   const was = skyResult.onTarget;
-  skyResult = aim.update(s.direction, performance.now());
+  // Only a live compass reading counts: never a held, stale or GPS-course heading.
+  skyResult = aim.update(aimableDirection(s), performance.now());
   if (skyResult.onTarget && !was) skyFound++;
   skyDial.dataset.on = skyResult.onTarget ? 'yes' : 'no';
   if (skyResult.angle === null) { skyHint.textContent = 'Waiting for the compass'; skyDetail.textContent = ''; return; }
@@ -271,3 +272,6 @@ function renderSky(s) {
 kit.subscribe(render);
 render();
 setInterval(render, 1000); // keeps diagnostic rows fresh while the phone is still
+// AimMonitor needs updates at least every quarter of its hold time: geo-kit sends no change
+// while the reading is steady.
+setInterval(() => renderSky(kit.getState()), 250);
