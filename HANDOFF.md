@@ -102,6 +102,7 @@ These are the project rules (linked from AGENTS.md).
 | `README.md` | What geo-kit is, quick start. |
 | `docs/INTEGRATION.md` | How to use geo-kit in a project (for agents), incl. the questions to ask the owner. |
 | `docs/BACKLOG.md` | Bugs, features, design items and proposed runs. |
+| `docs/reviews/` | Reviews by a different model: the design review of 2026-12-09 (source of F-026 to F-032). |
 | `docs/FINDINGS.md` | Field findings from the owner's other projects that matter for geo-kit (aggregate measurements only). |
 
 ## File map
