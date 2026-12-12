@@ -28,7 +28,7 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 Proposal 2026-12-10 (letters refer to this proposal only). Ordered for: what a project in use (vilse) needs now first, then what players notice most, before gc-pocket-brain takes geo-kit in.
 
 - **A** – standard model, medium level – For vilse, which uses geo-kit now: the flashing card, a quiet compass and GPS standby (version 0.8.0)
-  - B-010 – Skip the "answer the question" card when location is already allowed, and show it only when the browser really asks, after a short delay.
+  - B-010 – Skip the "answer the question" card when location is already allowed, and show it only when the browser really asks, after a short delay. With it, the card's softer wording (owner 2026-12-12: "Svara på frågan" sounds aggressive): "Hämtar din plats" / "Om webbläsaren frågar om din plats, tryck på Tillåt.", in English "Getting your location" / "If your browser asks for your location, tap Allow."
   - F-033 – An option where the compass runs for the project's own use (a cone on a map) but shows no compass screens or bars, and a clear way to start the compass from the project's own tap.
   - F-034 – GPS standby: the project can rest the GPS (keeping the last position and its age) and wake it again, to save battery.
   - Question: should geo-kit also rest the GPS by itself while the page is hidden or after a period without use? Recommendation: yes as options, off by default, so games that need a running GPS are unchanged; vilse turns them on.
