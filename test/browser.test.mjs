@@ -367,6 +367,23 @@ try {
     await page.goto(base + '?mode=map&sim=1');
     await page.waitForFunction(() => window.geoKit?.getState().location?.status === 'ok', null, { timeout: 10000 });
     const titles = await page.evaluate(() => window.__titles);
+    // While the browser may still ask, nothing counts as playable during the 300 ms delay.
+    const early = await browser.newContext(phone);
+    const ask = await early.newPage();
+    await ask.goto(base + '?mode=none&sim=1');
+    const ready = await ask.evaluate(async () => {
+      const { GeoKit, mountGeoKitUI } = await import('../dist/index.js');
+      window.geoKitSim.denyGps = false;
+      const kit = new GeoKit({ heading: false, autoStart: false });
+      let readyCalls = 0;
+      const box = document.createElement('div'); document.body.append(box);
+      mountGeoKitUI(kit, { container: box, onReady: () => { readyCalls++; } });
+      box.querySelector('[data-gk-action="start"]').click();
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return { readyCalls, intro: !!box.querySelector('.gk-overlay') };
+    });
+    assert.deepEqual(ready, { readyCalls: 0, intro: true }, 'onReady waits, and the screen stays');
+    await early.close();
     assert.ok(!titles.some(t => /Getting your location|Answer the question/.test(t)), `titles seen: ${[...new Set(titles)].join(' | ')}`);
     await context.close();
   });

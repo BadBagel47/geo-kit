@@ -121,6 +121,11 @@ export declare class GeoKit {
     wake(): void;
     /** Retry only GPS (call from a tap). */
     retryLocation(): void;
+    /**
+     * Start the compass where no question is needed (Android); on iPhone it only notes that a
+     * tap is needed (`compass.needsGesture`), and `startCompass()` must then run inside a tap.
+     */
+    startCompassSilently(): void;
     stop(): void;
     destroy(): void;
     /**

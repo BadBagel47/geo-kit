@@ -30,8 +30,8 @@ export type Texts = {
     requestingTitle: string;
     requestingBody: string;
     /** The same card when only the compass (motion access) is being asked for. */
-    requestingCompassTitle: string;
-    requestingCompassBody: string;
+    requestingCompassTitle?: string;
+    requestingCompassBody?: string;
     waitingTitle: string;
     waitingBody: string;
     locationDeniedTitle: string;

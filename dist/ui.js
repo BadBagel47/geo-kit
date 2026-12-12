@@ -131,9 +131,10 @@ export function mountGeoKitUI(kit, options = {}) {
                 return card(texts.compassTapTitle, p(texts.compassTapBody) + lampsHtml(g) + `<div class="gk-actions">${button(texts.compassTapButton, 'retry-compass', true)}${withoutCompass}</div>`);
             case 'requesting':
                 // B-010: say what is asked for: the location, or only the compass (motion access).
-                return s.location?.status === 'requesting'
+                // On iPhone the motion question comes first, so the compass text wins while it is asked.
+                return s.location?.status === 'requesting' && (quietCompass || s.compass?.status !== 'requesting')
                     ? card(texts.requestingTitle, p(texts.requestingBody) + lampsHtml(g))
-                    : card(texts.requestingCompassTitle, p(texts.requestingCompassBody) + lampsHtml(g));
+                    : card(texts.requestingCompassTitle ?? texts.requestingTitle, p(texts.requestingCompassBody ?? texts.requestingBody) + lampsHtml(g));
             case 'waiting':
                 return card(texts.waitingTitle, '<div class="gk-spinner" aria-hidden="true"></div>' + p(texts.waitingBody) + lampsHtml(g));
             case 'desktop':
@@ -170,14 +171,15 @@ export function mountGeoKitUI(kit, options = {}) {
         coarse: 'barCoarse', 'no-compass-device': 'barNoCompassDevice',
     };
     function render() {
-        let g = current();
-        // B-010: show the "requesting" card only after a short delay; until then nothing shows.
+        const g = current();
+        // B-010: show the "requesting" card only after a short delay. Until then the screen stays
+        // as it was (e.g. the intro), and nothing counts as "playable" (onReady, onScreen).
         if (g.screen === 'requesting') {
             const now = Date.now();
             requestingSince ?? (requestingSince = now);
             if (now - requestingSince < REQUESTING_DELAY_MS) {
-                g = { ...g, screen: null, bar: null, barAction: null };
                 requestingTimer ?? (requestingTimer = setTimeout(() => { requestingTimer = null; render(); }, REQUESTING_DELAY_MS - (now - requestingSince) + 10));
+                return;
             }
         }
         else {
@@ -218,9 +220,12 @@ export function mountGeoKitUI(kit, options = {}) {
             return;
         const action = target.getAttribute('data-gk-action');
         // Permission requests run synchronously here, inside the tap (required by iOS).
+        // A quiet compass (F-033) asks nothing at start; where no question is needed (Android) it starts anyway.
         if (action === 'start') {
-            if (quietCompass)
+            if (quietCompass) {
                 kit.retryLocation();
+                kit.startCompassSilently();
+            }
             else
                 kit.start();
         }

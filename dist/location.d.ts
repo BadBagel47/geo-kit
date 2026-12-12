@@ -66,6 +66,10 @@ export declare class LocationController {
     private awakeSince;
     /** The page was hidden while the GPS was awake, so it wakes again when the page shows. */
     private wakeWhenShown;
+    /** When the current start() ran (epoch ms): an old fix kept through standby is not "stale" before a new one could come. */
+    private startedAt;
+    /** standby() was called before the GPS ever started: start() then begins resting. */
+    private standbyRequested;
     constructor(options: LocationOptions, onChange: () => void, log?: ((e: Record<string, unknown>) => void) | undefined);
     /**
      * Ask the Permissions API whether location is already allowed. Resolves "granted",
@@ -81,6 +85,7 @@ export declare class LocationController {
      * unless the GPS is running.
      */
     standby(): void;
+    private rest;
     /** F-034: wake the GPS after `standby()`: searching until a fresh fix; the last fix stays meanwhile. */
     wake(): void;
     /** True while the GPS rests (F-034). */
@@ -91,6 +96,8 @@ export declare class LocationController {
     private received;
     private failed;
     private tick;
+    /** How long ago the fix was taken, but never counted from before this start (a fix kept through standby). */
+    private age;
     private teardown;
     private onVisibility;
     private onPermissionChange;

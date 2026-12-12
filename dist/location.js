@@ -27,11 +27,15 @@ export class LocationController {
         this.awakeSince = 0;
         /** The page was hidden while the GPS was awake, so it wakes again when the page shows. */
         this.wakeWhenShown = false;
+        /** When the current start() ran (epoch ms): an old fix kept through standby is not "stale" before a new one could come. */
+        this.startedAt = 0;
+        /** standby() was called before the GPS ever started: start() then begins resting. */
+        this.standbyRequested = false;
         this.onVisibility = () => {
             if (document.hidden) {
                 const awake = this.attempted && !['standby', 'off', 'denied', 'blocked', 'unsupported', 'insecure'].includes(this.state.status);
                 if (awake) {
-                    this.standby();
+                    this.rest();
                     this.wakeWhenShown = true;
                 }
             }
@@ -102,11 +106,19 @@ export class LocationController {
         const session = ++this.session;
         this.attempted = true;
         this.awakeSince = Date.now();
+        this.startedAt = Date.now();
         this.wakeWhenShown = false;
+        if (this.standbyRequested) {
+            // The project asked to rest before the GPS started: begin resting, ask nothing yet.
+            this.standbyRequested = false;
+            this.set({ status: 'standby' });
+            return;
+        }
         // B-010: "requesting" only when the browser may still ask; when location is already
         // allowed, go straight to searching, so no "answer the question" card flashes.
         const searching = this.state.permission === 'granted' ? 'searching' : 'requesting';
-        this.set({ status: this.state.fix ? (this.state.status === 'standby' ? 'searching' : this.state.status) : searching });
+        const kept = ['ok', 'weak', 'stale'].includes(this.state.status) ? this.state.status : 'searching';
+        this.set({ status: this.state.fix ? kept : searching });
         if (!this.permissionStatus)
             void this.checkPermission();
         const startWatch = () => {
@@ -132,6 +144,11 @@ export class LocationController {
             return;
         }
         this.timer = setInterval(() => this.tick(session), 1000);
+        // Started while the page is already hidden (a background tab): rest until it shows.
+        if (this.standbyWhenHidden && typeof document !== 'undefined' && document.hidden) {
+            this.rest();
+            this.wakeWhenShown = true;
+        }
     }
     /**
      * F-034: rest the GPS to save battery. The watch stops; the last fix stays in the state with
@@ -139,6 +156,15 @@ export class LocationController {
      * unless the GPS is running.
      */
     standby() {
+        // A rest the project asks for is not undone when the page shows again.
+        this.wakeWhenShown = false;
+        if (!this.attempted) {
+            this.standbyRequested = true;
+            return;
+        }
+        this.rest();
+    }
+    rest() {
         if (!this.attempted || ['standby', 'off', 'denied', 'blocked', 'unsupported', 'insecure'].includes(this.state.status))
             return;
         this.session++;
@@ -148,6 +174,7 @@ export class LocationController {
     /** F-034: wake the GPS after `standby()`: searching until a fresh fix; the last fix stays meanwhile. */
     wake() {
         this.awakeSince = Date.now();
+        this.standbyRequested = false;
         if (this.state.status === 'standby')
             this.start();
     }
@@ -157,6 +184,7 @@ export class LocationController {
         this.session++;
         this.attempted = false;
         this.wakeWhenShown = false;
+        this.standbyRequested = false;
         this.teardown();
         this.state = { status: 'off', fix: null, permission: this.state.permission, coarseSince: null };
         this.onChange();
@@ -198,20 +226,23 @@ export class LocationController {
             return;
         }
         // Keep the last fix through a short gap; its age makes it unusable later.
-        if (!this.state.fix || Date.now() - this.state.fix.timestamp > this.staleMs)
+        if (!this.state.fix || this.age(this.state.fix) > this.staleMs)
             this.set({ status: this.state.fix ? 'stale' : 'searching' });
     }
     tick(session) {
         if (session !== this.session)
             return;
         const fix = this.state.fix;
-        if (fix && Date.now() - fix.timestamp > this.staleMs && this.state.status !== 'stale')
+        if (fix && this.age(fix) > this.staleMs && this.state.status !== 'stale')
             this.set({ status: 'stale' });
         if (!fix && this.state.status === 'requesting' && this.state.permission === 'granted')
             this.set({ status: 'searching' });
-        if (this.idleStandbyMs !== null && Date.now() - this.awakeSince >= this.idleStandbyMs)
-            this.standby();
+        // Never rest while the browser may be asking, or before the first position.
+        if (this.idleStandbyMs !== null && fix && this.state.status !== 'requesting' && Date.now() - this.awakeSince >= this.idleStandbyMs)
+            this.rest();
     }
+    /** How long ago the fix was taken, but never counted from before this start (a fix kept through standby). */
+    age(fix) { return Date.now() - Math.max(fix.timestamp, this.startedAt); }
     teardown() {
         if (this.watchId !== null)
             navigator.geolocation?.clearWatch(this.watchId);

@@ -8,7 +8,7 @@
 
 ## Current state
 
-Version 0.7.0 is built and tested automatically (58 unit tests, 17 browser checks with simulated sensors). The test page also measures the compass's real error against known directions (F-025) and how fast direction and GPS come back after the phone was locked (D-018 item 1). 0.7.0 adds pointing at targets in the sky and on the ground (F-024: `aimOffset`, `aimableDirection`, `AimMonitor`, optional adaptive smoothing), measures a suspected uncalibrated compass on Android without showing it (F-023 phase 1), and writes down that projects choose their features (D-017). 0.6.0 added the accuracy cone (F-022) and updates for projects (D-016). Releases are created automatically by `.github/workflows/release.yml` from CHANGELOG.md. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling, the Android accuracy estimate, the calibration suspicion, sky targets and Playtest on a real phone are untested.
+Version 0.8.0 is built and tested automatically (63 unit tests, 18 browser checks with simulated sensors). 0.8.0: the permission card no longer flashes and has softer wording (B-010), a quiet compass for apps (F-033) and GPS standby to save battery (F-034), all for vilse. The test page also measures the compass's real error against known directions (F-025) and how fast direction and GPS come back after the phone was locked (D-018 item 1). 0.7.0 adds pointing at targets in the sky and on the ground (F-024: `aimOffset`, `aimableDirection`, `AimMonitor`, optional adaptive smoothing), measures a suspected uncalibrated compass on Android without showing it (F-023 phase 1), and writes down that projects choose their features (D-017). 0.6.0 added the accuracy cone (F-022) and updates for projects (D-016). Releases are created automatically by `.github/workflows/release.yml` from CHANGELOG.md. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling, the Android accuracy estimate, the calibration suspicion, sky targets and Playtest on a real phone are untested.
 
 ## Projects that use geo-kit
 
@@ -138,8 +138,8 @@ These are the project rules (linked from AGENTS.md).
 
 ## Latest entries
 
+- 2026-12-12 – Version 0.8.0 for vilse: no flashing permission card and softer wording (B-010), quiet compass (F-033), GPS standby (F-034). Reviewed by Fable; fixes made.
 - 2026-12-09 – Test page: the compass's real error against known directions (F-025) and coming back after locking the phone (D-018 item 1), field tests GK-10 and GK-11. Reviewed by Fable; fixes made.
 - 2026-12-09 – Version 0.7.0: sky and ground targets (F-024), calibration suspicion measured on Android (F-023 phase 1), projects choose their features (D-017). Built by Fable, independently reviewed by Fable and by the session's model; findings fixed. Owner's decision: Fable for checks.
 - 2026-12-08 – Version 0.6.0: accuracy cone (F-022) and updates for projects that use geo-kit (D-016), both from gc-pocket-brain's plan to use geo-kit (its F-027).
 - 2026-12-07 – Version 0.5.0: Playtest on the test page with a Swedish field-test list and a phone-measured summary (F-017), frozen windows and `markProblem()` in the report (F-019), regression test for the noxari report case (F-020). network-kit answered geo-kit's questions in its D-168.
-- 2026-12-06 – Proposals from noxari after its switch to following the compass stream: F-019 (frozen windows in the report), F-020 (regression test for the report case), F-021 (relative stream as a short stand-in, waits for the owner's phone test of noxari). Documentation only.

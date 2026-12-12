@@ -1028,3 +1028,69 @@ test('guidance: a quiet compass shows nothing; a resting GPS is not waited for (
   const resting = getGuidance({ ...base, location: { ...base.location, status: 'standby', fix: null }, compass: null });
   assert.deepEqual([resting.screen, resting.bar, resting.lamps.location], [null, null, 'off']);
 });
+
+test('GPS standby, review fixes: no "stale" right after wake, idle never during a question, early standby, hidden start (F-034)', async () => {
+  const b = fakeBrowser(); const gps = fakeGps('granted');
+  try {
+    mock.timers.reset(); mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 5_000_000 });
+    const { LocationController } = await import('../dist/location.js');
+    const loc = new LocationController({}, () => {});
+    await loc.checkPermission();
+    loc.start(); gps.fix();
+    loc.standby();
+    mock.timers.tick(60000);
+    loc.wake();
+    for (let i = 0; i < 5; i++) mock.timers.tick(1000);
+    assert.equal(loc.state.status, 'searching', 'an old fix kept through standby is not "stale" at once');
+    mock.timers.tick(20000);
+    assert.equal(loc.state.status, 'stale', 'but it is when no new fix comes for the usual time');
+    loc.destroy();
+
+    // Idle: never while the browser may be asking, never before the first fix.
+    const asking = fakeGps('prompt');
+    const idle = new LocationController({ idleStandbyMs: 5000 }, () => {});
+    await idle.checkPermission();
+    idle.start();
+    for (let i = 0; i < 30; i++) mock.timers.tick(1000);
+    assert.equal(idle.state.status, 'requesting', 'the question stays open');
+    asking.permissionStatus.state = 'granted'; asking.permissionStatus.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 30; i++) mock.timers.tick(1000);
+    assert.equal(idle.state.status, 'searching', 'no rest before the first position');
+    asking.fix();
+    for (let i = 0; i < 6; i++) mock.timers.tick(1000);
+    assert.equal(idle.state.status, 'standby');
+    idle.destroy(); asking.restore();
+
+    // standby() before the GPS started: it begins resting and asks nothing.
+    const early = new LocationController({}, () => {});
+    early.standby();
+    const before = gps.calls.current;
+    early.start();
+    assert.equal(early.state.status, 'standby');
+    assert.equal(gps.calls.current, before, 'no position asked for');
+    early.wake();
+    assert.equal(gps.calls.current, before + 1);
+    early.destroy();
+
+    // Started while the page is hidden, with standbyWhenHidden: rests until shown.
+    globalThis.document.hidden = true;
+    const hidden = new LocationController({ standbyWhenHidden: true }, () => {});
+    await hidden.checkPermission();
+    hidden.start();
+    assert.equal(hidden.state.status, 'standby');
+    globalThis.document.hidden = false; globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(hidden.state.status, 'searching');
+    hidden.destroy();
+  } finally { globalThis.document.hidden = false; gps.restore(); b.restore(); }
+});
+
+test('quiet compass with no GPS: the start tap still leaves the intro (F-033, review)', () => {
+  const b = fakeBrowser();
+  try {
+    const kit = new GeoKit({ heading: 'map', location: false });
+    kit.retryLocation();
+    assert.equal(kit.getState().started, true);
+    assert.notEqual(getGuidance(kit.getState(), { quietCompass: true }).screen, 'intro');
+    kit.destroy();
+  } finally { b.restore(); }
+});

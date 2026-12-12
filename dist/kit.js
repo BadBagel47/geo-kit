@@ -84,7 +84,7 @@ export class GeoKit {
         this.changed();
     }
     /** Retry only the compass (call from a tap). */
-    retryCompass() { this.started = true; this.head?.start(); this.startTrace(); }
+    retryCompass() { this.started = true; this.head?.start(); this.startTrace(); this.changed(); }
     /**
      * Start (or restart) only the compass, from the project's own tap and without any screen,
      * e.g. with the UI option `compassUi: false` (F-033). Must be called inside the tap handler:
@@ -100,7 +100,13 @@ export class GeoKit {
     /** Wake the GPS after `standby()` (searching until a fresh fix), and restart the idle time. */
     wake() { this.loc?.wake(); }
     /** Retry only GPS (call from a tap). */
-    retryLocation() { this.started = true; this.loc?.start(); this.startTrace(); }
+    retryLocation() { this.started = true; this.loc?.start(); this.startTrace(); this.changed(); }
+    /**
+     * Start the compass where no question is needed (Android); on iPhone it only notes that a
+     * tap is needed (`compass.needsGesture`), and `startCompass()` must then run inside a tap.
+     */
+    startCompassSilently() { if (this.head?.startSilently())
+        this.startTrace(); this.changed(); }
     stop() { this.started = false; this.head?.stop(); this.loc?.stop(); this.stopTrace(); this.changed(); }
     destroy() { this.stopTrace(); this.head?.destroy(); this.loc?.destroy(); this.listeners.clear(); }
     /**
