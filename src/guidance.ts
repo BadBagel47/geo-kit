@@ -41,6 +41,11 @@ export type GuidanceOptions = {
   dismissed?: ReadonlySet<ScreenId>;
   /** Screen opened on purpose by the game, e.g. "calibrate". Shown on top of everything else. */
   forced?: ScreenId | null;
+  /**
+   * F-033: the compass runs for the project's own use (e.g. a cone on a map) but gets no
+   * screens, bars or lamp; GPS guidance is unchanged. Default false.
+   */
+  quietCompass?: boolean;
 };
 
 export type Guidance = {
@@ -55,7 +60,9 @@ export type Guidance = {
   values: { accuracy: number | null };
 };
 
-export function getGuidance(state: GeoKitState, options: GuidanceOptions = {}): Guidance {
+export function getGuidance(fullState: GeoKitState, options: GuidanceOptions = {}): Guidance {
+  // A quiet compass is guided as if there were none.
+  const state: GeoKitState = options.quietCompass ? { ...fullState, compass: null } : fullState;
   const { location: loc, compass, device } = state;
   const dismissed = options.dismissed ?? new Set<ScreenId>();
   const requireCompass = options.requireCompass === true;
@@ -103,7 +110,8 @@ export function getGuidance(state: GeoKitState, options: GuidanceOptions = {}): 
   if (compassScreen && (requireCompass || block(compassScreen))) return result(compassScreen);
 
   if (loc?.status === 'requesting' || compass?.status === 'requesting') return result('requesting');
-  if (loc && waitForFix && !loc.fix && block('waiting')) return result('waiting');
+  // A GPS resting on purpose (F-034) is never waited for.
+  if (loc && waitForFix && !loc.fix && loc.status !== 'standby' && block('waiting')) return result('waiting');
 
   return result(null, pickBar(state, noGps));
 }
@@ -133,7 +141,7 @@ function locationLamp(status: string): LampState {
     case 'ok': return 'ok';
     case 'weak': case 'stale': return 'warn';
     case 'requesting': case 'searching': return 'busy';
-    case 'off': return 'off';
+    case 'off': case 'standby': return 'off';
     default: return 'error';
   }
 }

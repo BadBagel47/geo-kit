@@ -97,7 +97,12 @@ export function mountGeoKitUI(kit, options = {}) {
     let lastScreen;
     let ready = false;
     const t = (s) => esc(fill(s, { app: texts.app, accuracy: current().values.accuracy ?? '?' }));
-    const current = () => getGuidance(kit.getState(), { requireCompass: options.requireCompass, waitForFix: options.waitForFix, noGps: options.noGps, dismissed, forced });
+    const quietCompass = options.compassUi === false;
+    const current = () => getGuidance(kit.getState(), { requireCompass: options.requireCompass, waitForFix: options.waitForFix, noGps: options.noGps, dismissed, forced, quietCompass });
+    /** B-010: the "requesting" card waits this long, so a quick answer does not flash past. */
+    const REQUESTING_DELAY_MS = 300;
+    let requestingSince = null;
+    let requestingTimer = null;
     const lampsHtml = (g) => {
         const lamp = (label, state) => state === null ? '' :
             `<span class="gk-lamp" data-state="${state}">${esc(label)} <span class="gk-lamp-label">${esc(texts.lamp[state])}</span></span>`;
@@ -120,12 +125,15 @@ export function mountGeoKitUI(kit, options = {}) {
         switch (screen) {
             case 'intro':
                 return card(texts.introTitle, p(texts.introBody)
-                    + `<ul class="gk-list">${s.location ? `<li>${ICONS.pin}<span>${t(texts.introLocation)}</span></li>` : ''}${s.compass ? `<li>${ICONS.compass}<span>${t(compassLine)}</span></li>` : ''}</ul>`
+                    + `<ul class="gk-list">${s.location ? `<li>${ICONS.pin}<span>${t(texts.introLocation)}</span></li>` : ''}${s.compass && !quietCompass ? `<li>${ICONS.compass}<span>${t(compassLine)}</span></li>` : ''}</ul>`
                     + p(texts.introPrivacy, true) + `<div class="gk-actions">${button(texts.introButton, 'start', true)}</div>`);
             case 'compass-tap':
                 return card(texts.compassTapTitle, p(texts.compassTapBody) + lampsHtml(g) + `<div class="gk-actions">${button(texts.compassTapButton, 'retry-compass', true)}${withoutCompass}</div>`);
             case 'requesting':
-                return card(texts.requestingTitle, p(texts.requestingBody) + lampsHtml(g));
+                // B-010: say what is asked for: the location, or only the compass (motion access).
+                return s.location?.status === 'requesting'
+                    ? card(texts.requestingTitle, p(texts.requestingBody) + lampsHtml(g))
+                    : card(texts.requestingCompassTitle, p(texts.requestingCompassBody) + lampsHtml(g));
             case 'waiting':
                 return card(texts.waitingTitle, '<div class="gk-spinner" aria-hidden="true"></div>' + p(texts.waitingBody) + lampsHtml(g));
             case 'desktop':
@@ -162,7 +170,19 @@ export function mountGeoKitUI(kit, options = {}) {
         coarse: 'barCoarse', 'no-compass-device': 'barNoCompassDevice',
     };
     function render() {
-        const g = current();
+        let g = current();
+        // B-010: show the "requesting" card only after a short delay; until then nothing shows.
+        if (g.screen === 'requesting') {
+            const now = Date.now();
+            requestingSince ?? (requestingSince = now);
+            if (now - requestingSince < REQUESTING_DELAY_MS) {
+                g = { ...g, screen: null, bar: null, barAction: null };
+                requestingTimer ?? (requestingTimer = setTimeout(() => { requestingTimer = null; render(); }, REQUESTING_DELAY_MS - (now - requestingSince) + 10));
+            }
+        }
+        else {
+            requestingSince = null;
+        }
         const showBar = options.showBar !== false && !g.screen && g.bar;
         // Only rebuild when something visible changed, so focus and animations are kept.
         const signature = JSON.stringify([g.screen, showBar ? g.bar : null, g.lamps, g.screen === 'calibrate' ? kit.getState().compass?.status === 'ok' : 0, (showBar && (g.bar === 'weak' || g.bar === 'coarse')) || g.screen === 'no-gps' ? g.values.accuracy : 0, kit.getState().device.ios]);
@@ -198,8 +218,12 @@ export function mountGeoKitUI(kit, options = {}) {
             return;
         const action = target.getAttribute('data-gk-action');
         // Permission requests run synchronously here, inside the tap (required by iOS).
-        if (action === 'start')
-            kit.start();
+        if (action === 'start') {
+            if (quietCompass)
+                kit.retryLocation();
+            else
+                kit.start();
+        }
         else if (action === 'retry-location')
             kit.retryLocation();
         else if (action === 'retry-compass') {
@@ -227,6 +251,7 @@ export function mountGeoKitUI(kit, options = {}) {
         showCalibration() { forced = 'calibrate'; render(); },
         show(screen) { forced = screen; lastSignature = ''; render(); },
         guidance: current,
-        destroy() { unsubscribe(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onClick); root.remove(); },
+        destroy() { if (requestingTimer)
+            clearTimeout(requestingTimer); unsubscribe(); root.removeEventListener('click', onClick); root.removeEventListener('keydown', onClick); root.remove(); },
     };
 }

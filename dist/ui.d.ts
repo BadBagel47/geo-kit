@@ -43,6 +43,13 @@ export type UIOptions = {
     className?: string;
     container?: HTMLElement;
     requireCompass?: boolean;
+    /**
+     * F-033: false = the compass runs for the project's own use (e.g. a cone on a map) but these
+     * screens show nothing about it: no compass screens, bars or lamp, no compass line on the
+     * intro, and the intro's start button starts only the GPS. Start the compass from the
+     * project's own tap with `kit.startCompass()`. Default true.
+     */
+    compassUi?: boolean;
     waitForFix?: boolean;
     /** Devices without GPS or compass (computers, Wi-Fi tablets): "warn" (default), "block" or "allow". */
     noGps?: NoGpsPolicy;

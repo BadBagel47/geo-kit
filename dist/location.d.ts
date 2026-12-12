@@ -1,4 +1,6 @@
-export type LocationStatus = 'off' | 'unsupported' | 'insecure' | 'blocked' | 'requesting' | 'searching' | 'ok' | 'weak' | 'stale' | 'denied';
+export type LocationStatus = 'off' | 'unsupported' | 'insecure' | 'blocked' | 'requesting' | 'searching' | 'ok' | 'weak' | 'stale' | 'denied'
+/** The project rested the GPS to save battery (F-034); the last fix is kept with its age. */
+ | 'standby';
 export type Fix = {
     lat: number;
     lon: number;
@@ -33,6 +35,16 @@ export type LocationOptions = {
     courseMinSpeed?: number;
     /** Accuracy (m) worse than this suggests a device without GPS. Default 200. */
     coarseAccuracy?: number;
+    /**
+     * F-034: rest the GPS while the page is hidden and wake it again when the page shows, if it
+     * was awake. Default false (games that need a running GPS are unchanged).
+     */
+    standbyWhenHidden?: boolean;
+    /**
+     * F-034: rest the GPS by itself when the project has not called `wake()` (or started) for
+     * this long, in ms. Default off.
+     */
+    idleStandbyMs?: number;
 };
 export declare const isFresh: (fix: Fix | null, maxAgeMs?: number, now?: number) => fix is Fix;
 export declare class LocationController {
@@ -48,6 +60,12 @@ export declare class LocationController {
     private readonly staleMs;
     private readonly courseMinSpeed;
     private readonly coarseAccuracy;
+    private readonly standbyWhenHidden;
+    private readonly idleStandbyMs;
+    /** When the project last started or woke the GPS (epoch ms), for `idleStandbyMs`. */
+    private awakeSince;
+    /** The page was hidden while the GPS was awake, so it wakes again when the page shows. */
+    private wakeWhenShown;
     constructor(options: LocationOptions, onChange: () => void, log?: ((e: Record<string, unknown>) => void) | undefined);
     /**
      * Ask the Permissions API whether location is already allowed. Resolves "granted",
@@ -57,6 +75,16 @@ export declare class LocationController {
     checkPermission(): Promise<PermissionState | null>;
     /** Start. Call it inside a tap handler the first time, so the browser shows its question. */
     start(): void;
+    /**
+     * F-034: rest the GPS to save battery. The watch stops; the last fix stays in the state with
+     * its age (`fix.timestamp`), and the status is "standby" (no lost-GPS message). Does nothing
+     * unless the GPS is running.
+     */
+    standby(): void;
+    /** F-034: wake the GPS after `standby()`: searching until a fresh fix; the last fix stays meanwhile. */
+    wake(): void;
+    /** True while the GPS rests (F-034). */
+    get resting(): boolean;
     stop(): void;
     destroy(): void;
     private set;
@@ -64,5 +92,6 @@ export declare class LocationController {
     private failed;
     private tick;
     private teardown;
+    private onVisibility;
     private onPermissionChange;
 }

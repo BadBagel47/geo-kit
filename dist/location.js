@@ -23,6 +23,23 @@ export class LocationController {
         this.attempted = false;
         this.timer = null;
         this.permissionStatus = null;
+        /** When the project last started or woke the GPS (epoch ms), for `idleStandbyMs`. */
+        this.awakeSince = 0;
+        /** The page was hidden while the GPS was awake, so it wakes again when the page shows. */
+        this.wakeWhenShown = false;
+        this.onVisibility = () => {
+            if (document.hidden) {
+                const awake = this.attempted && !['standby', 'off', 'denied', 'blocked', 'unsupported', 'insecure'].includes(this.state.status);
+                if (awake) {
+                    this.standby();
+                    this.wakeWhenShown = true;
+                }
+            }
+            else if (this.wakeWhenShown) {
+                this.wakeWhenShown = false;
+                this.wake();
+            }
+        };
         this.onPermissionChange = () => {
             const state = this.permissionStatus?.state ?? null;
             this.set({ permission: state });
@@ -39,6 +56,10 @@ export class LocationController {
         this.staleMs = options.staleMs ?? 20000;
         this.courseMinSpeed = options.courseMinSpeed ?? 0.7;
         this.coarseAccuracy = options.coarseAccuracy ?? 200;
+        this.standbyWhenHidden = options.standbyWhenHidden === true;
+        this.idleStandbyMs = typeof options.idleStandbyMs === 'number' && options.idleStandbyMs > 0 ? options.idleStandbyMs : null;
+        if (this.standbyWhenHidden && typeof document !== 'undefined')
+            document.addEventListener('visibilitychange', this.onVisibility);
     }
     /**
      * Ask the Permissions API whether location is already allowed. Resolves "granted",
@@ -58,6 +79,9 @@ export class LocationController {
                 result.addEventListener('change', this.onPermissionChange);
             }
             this.set({ permission: result.state });
+            // B-010: an answer that arrives after start() ends the "requesting" state.
+            if (result.state === 'granted' && this.state.status === 'requesting' && !this.state.fix)
+                this.set({ status: 'searching' });
             return result.state;
         }
         catch {
@@ -77,7 +101,14 @@ export class LocationController {
         this.teardown();
         const session = ++this.session;
         this.attempted = true;
-        this.set({ status: this.state.fix ? this.state.status : 'requesting' });
+        this.awakeSince = Date.now();
+        this.wakeWhenShown = false;
+        // B-010: "requesting" only when the browser may still ask; when location is already
+        // allowed, go straight to searching, so no "answer the question" card flashes.
+        const searching = this.state.permission === 'granted' ? 'searching' : 'requesting';
+        this.set({ status: this.state.fix ? (this.state.status === 'standby' ? 'searching' : this.state.status) : searching });
+        if (!this.permissionStatus)
+            void this.checkPermission();
         const startWatch = () => {
             if (session !== this.session || this.watchId !== null)
                 return;
@@ -102,15 +133,38 @@ export class LocationController {
         }
         this.timer = setInterval(() => this.tick(session), 1000);
     }
+    /**
+     * F-034: rest the GPS to save battery. The watch stops; the last fix stays in the state with
+     * its age (`fix.timestamp`), and the status is "standby" (no lost-GPS message). Does nothing
+     * unless the GPS is running.
+     */
+    standby() {
+        if (!this.attempted || ['standby', 'off', 'denied', 'blocked', 'unsupported', 'insecure'].includes(this.state.status))
+            return;
+        this.session++;
+        this.teardown();
+        this.set({ status: 'standby' });
+    }
+    /** F-034: wake the GPS after `standby()`: searching until a fresh fix; the last fix stays meanwhile. */
+    wake() {
+        this.awakeSince = Date.now();
+        if (this.state.status === 'standby')
+            this.start();
+    }
+    /** True while the GPS rests (F-034). */
+    get resting() { return this.state.status === 'standby'; }
     stop() {
         this.session++;
         this.attempted = false;
+        this.wakeWhenShown = false;
         this.teardown();
         this.state = { status: 'off', fix: null, permission: this.state.permission, coarseSince: null };
         this.onChange();
     }
     destroy() {
         this.stop();
+        if (typeof document !== 'undefined')
+            document.removeEventListener('visibilitychange', this.onVisibility);
         this.permissionStatus?.removeEventListener('change', this.onPermissionChange);
         this.permissionStatus = null;
     }
@@ -155,6 +209,8 @@ export class LocationController {
             this.set({ status: 'stale' });
         if (!fix && this.state.status === 'requesting' && this.state.permission === 'granted')
             this.set({ status: 'searching' });
+        if (this.idleStandbyMs !== null && Date.now() - this.awakeSince >= this.idleStandbyMs)
+            this.standby();
     }
     teardown() {
         if (this.watchId !== null)

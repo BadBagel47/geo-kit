@@ -1,6 +1,8 @@
 /** On a phone, coarse positions are normal for a while after start; only this long counts as "no GPS". */
 export const NO_GPS_GRACE_MS = 30000;
-export function getGuidance(state, options = {}) {
+export function getGuidance(fullState, options = {}) {
+    // A quiet compass is guided as if there were none.
+    const state = options.quietCompass ? { ...fullState, compass: null } : fullState;
     const { location: loc, compass, device } = state;
     const dismissed = options.dismissed ?? new Set();
     const requireCompass = options.requireCompass === true;
@@ -51,7 +53,8 @@ export function getGuidance(state, options = {}) {
         return result(compassScreen);
     if (loc?.status === 'requesting' || compass?.status === 'requesting')
         return result('requesting');
-    if (loc && waitForFix && !loc.fix && block('waiting'))
+    // A GPS resting on purpose (F-034) is never waited for.
+    if (loc && waitForFix && !loc.fix && loc.status !== 'standby' && block('waiting'))
         return result('waiting');
     return result(null, pickBar(state, noGps));
 }
@@ -89,7 +92,8 @@ function locationLamp(status) {
         case 'stale': return 'warn';
         case 'requesting':
         case 'searching': return 'busy';
-        case 'off': return 'off';
+        case 'off':
+        case 'standby': return 'off';
         default: return 'error';
     }
 }

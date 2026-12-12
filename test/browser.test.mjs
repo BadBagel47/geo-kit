@@ -145,6 +145,8 @@ try {
     const page = await open('mode=map&sim=1&north=magnetic');
     await page.evaluate(() => localStorage.removeItem('geo-kit-demo-target'));
     await page.getByRole('button', { name: 'Allow and start' }).click();
+    // The "requesting" card waits 300 ms before it shows (B-010), so wait for the first fix.
+    await page.waitForFunction(() => window.geoKit.getState().location?.fix);
     await page.locator('.gk-overlay').waitFor({ state: 'detached' });
     await page.getByRole('button', { name: 'Target 40 m ahead' }).click();
     await page.waitForFunction(() => /^4\d m/.test(document.querySelector('dd[data-key="Target"]')?.textContent ?? ''));
@@ -350,6 +352,23 @@ try {
     await page.evaluate(() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
     await page.waitForFunction(() => /hidden 1\.\d s: compass after [\d.]+ s, GPS after [\d.]+ s/.test(document.querySelector('dd[data-key="Back after hiding"]')?.textContent ?? ''), null, { timeout: 8000 });
     await page.context().close();
+  });
+
+  await check('location already allowed: no "Getting your location" card flashes at start (B-010)', async () => {
+    const context = await browser.newContext(phone);
+    await context.grantPermissions(['geolocation', 'accelerometer', 'gyroscope', 'magnetometer']);
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(`b-010: ${e.message}`));
+    await page.addInitScript(() => {
+      window.__titles = [];
+      new MutationObserver(() => { for (const h of document.querySelectorAll('.gk-title')) window.__titles.push(h.textContent); })
+        .observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(base + '?mode=map&sim=1');
+    await page.waitForFunction(() => window.geoKit?.getState().location?.status === 'ok', null, { timeout: 10000 });
+    const titles = await page.evaluate(() => window.__titles);
+    assert.ok(!titles.some(t => /Getting your location|Answer the question/.test(t)), `titles seen: ${[...new Set(titles)].join(' | ')}`);
+    await context.close();
   });
 
   await check('report: session trace, stream offset for diagnostics only, no coordinates', async () => {

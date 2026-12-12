@@ -912,3 +912,119 @@ test('coming back to the page: how fast direction and GPS work again (D-018)', a
   assert.match(after.latest(), /^page reloaded, hidden 66 s: compass after 1 s, GPS after 1 s/);
   assert.equal(after.summary().returns, 4, 'the three earlier returns are kept');
 });
+
+/** A fake GPS for LocationController in Node: permission state, watch/clear counts, manual fixes. */
+function fakeGps(permission = 'granted') {
+  const calls = { watch: 0, clear: 0, current: 0 };
+  let onFix = null;
+  const permissionStatus = Object.assign(new EventTarget(), { state: permission });
+  const geolocation = {
+    getCurrentPosition(ok) { calls.current++; onFix = ok; },
+    watchPosition(ok) { calls.watch++; onFix = ok; return calls.watch; },
+    clearWatch() { calls.clear++; },
+  };
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'test', maxTouchPoints: 0, geolocation, permissions: { query: async () => permissionStatus } } });
+  return {
+    calls, permissionStatus,
+    fix(accuracy = 5) { onFix?.({ coords: { latitude: 59.85, longitude: 17.63, accuracy, speed: null, heading: null, altitude: null }, timestamp: Date.now() }); },
+    restore() { Object.defineProperty(globalThis, 'navigator', saved); },
+  };
+}
+
+test('location already allowed: no "requesting" state at start (B-010)', async () => {
+  const b = fakeBrowser(); const gps = fakeGps('granted');
+  try {
+    const { LocationController } = await import('../dist/location.js');
+    const statuses = [];
+    const loc = new LocationController({}, () => statuses.push(loc.state.status));
+    assert.equal(await loc.checkPermission(), 'granted');
+    loc.start();
+    assert.ok(!statuses.includes('requesting'), `statuses: ${statuses.join(', ')}`);
+    assert.equal(loc.state.status, 'searching');
+    // Not yet known when started: "requesting" until the answer, then "searching".
+    const gps2 = fakeGps('granted');
+    const late = new LocationController({}, () => {});
+    late.start();
+    assert.equal(late.state.status, 'requesting');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(late.state.status, 'searching');
+    gps2.restore();
+    loc.destroy(); late.destroy();
+  } finally { gps.restore(); b.restore(); }
+});
+
+test('GPS standby keeps the last fix, wake searches again; idle and hidden options (F-034)', async () => {
+  const b = fakeBrowser(); const gps = fakeGps('granted');
+  try {
+    const { LocationController } = await import('../dist/location.js');
+    const loc = new LocationController({}, () => {});
+    await loc.checkPermission();
+    loc.start(); gps.fix(4);
+    assert.equal(loc.state.status, 'ok');
+    const fix = loc.state.fix;
+    loc.standby();
+    assert.equal(loc.state.status, 'standby');
+    assert.equal(loc.state.fix, fix, 'the last fix is kept, with its own time');
+    assert.ok(gps.calls.clear >= 1, 'the watch stopped');
+    b.advance(60000);
+    assert.equal(loc.state.status, 'standby', 'no "stale" while resting');
+    loc.wake();
+    assert.equal(loc.state.status, 'searching');
+    assert.equal(loc.state.fix, fix);
+    gps.fix(6);
+    assert.equal(loc.state.status, 'ok');
+    loc.destroy();
+
+    // Idle standby: off by default, on with idleStandbyMs.
+    mock.timers.reset(); mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1_000_000 });
+    const idle = new LocationController({ idleStandbyMs: 120000 }, () => {});
+    await idle.checkPermission();
+    idle.start(); gps.fix();
+    for (let i = 0; i < 119; i++) { mock.timers.tick(1000); gps.fix(); }
+    assert.equal(idle.state.status, 'ok');
+    for (let i = 0; i < 3; i++) { mock.timers.tick(1000); }
+    assert.equal(idle.state.status, 'standby', 'rested after two minutes without wake()');
+    idle.destroy();
+    const plain = new LocationController({}, () => {});
+    await plain.checkPermission();
+    plain.start(); gps.fix();
+    for (let i = 0; i < 600; i++) { mock.timers.tick(1000); gps.fix(); }
+    assert.equal(plain.state.status, 'ok', 'never rests by itself without the option');
+    plain.destroy();
+
+    // Standby while the page is hidden, awake again when shown.
+    const hidden = new LocationController({ standbyWhenHidden: true }, () => {});
+    await hidden.checkPermission();
+    hidden.start(); gps.fix();
+    globalThis.document.hidden = true; globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(hidden.state.status, 'standby');
+    globalThis.document.hidden = false; globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(hidden.state.status, 'searching');
+    hidden.standby();
+    globalThis.document.hidden = true; globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    globalThis.document.hidden = false; globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    assert.equal(hidden.state.status, 'standby', 'a GPS the project rested stays resting');
+    hidden.destroy();
+  } finally { gps.restore(); b.restore(); }
+});
+
+test('guidance: a quiet compass shows nothing; a resting GPS is not waited for (F-033, F-034)', () => {
+  const base = {
+    started: true, mode: 'map', pitchEnabled: false,
+    device: { ios: true, android: false, mobile: true, secure: true, motionNeedsTap: true },
+    location: { status: 'ok', fix: { lat: 0, lon: 0, accuracy: 5, timestamp: Date.now() }, permission: 'granted', coarseSince: null },
+    direction: { heading: null, pitch: null, source: null, north: null, declination: null, accuracy: null, accuracySource: null },
+  };
+  const compass = status => ({ status, heading: 10, pitch: null, hint: status === 'pose' ? 'hold-flatter' : null, accuracy: 40, accuracyEstimate: null, needsCalibration: status === 'ok', source: 'orientation', aligned: false, needsGesture: status === 'off' });
+  for (const status of ['off', 'denied', 'missing', 'no-north', 'pose', 'stale', 'ok', 'requesting']) {
+    const loud = getGuidance({ ...base, compass: compass(status) });
+    assert.ok(loud.screen !== null || loud.bar !== null, `${status} is shown normally`);
+    const quiet = getGuidance({ ...base, compass: compass(status) }, { quietCompass: true });
+    assert.deepEqual([quiet.screen, quiet.bar, quiet.lamps.compass], [null, null, null], `quiet compass, ${status}`);
+  }
+  const weak = getGuidance({ ...base, location: { ...base.location, status: 'weak', fix: { ...base.location.fix, accuracy: 60 } }, compass: compass('pose') }, { quietCompass: true });
+  assert.equal(weak.bar, 'weak', 'the GPS bar is not pushed aside by the compass');
+  const resting = getGuidance({ ...base, location: { ...base.location, status: 'standby', fix: null }, compass: null });
+  assert.deepEqual([resting.screen, resting.bar, resting.lamps.location], [null, null, 'off']);
+});

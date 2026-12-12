@@ -25,6 +25,9 @@ export type Texts = {
 
   requestingTitle: string;
   requestingBody: string;
+  /** The same card when only the compass (motion access) is being asked for. */
+  requestingCompassTitle: string;
+  requestingCompassBody: string;
   waitingTitle: string;
   waitingBody: string;
 
@@ -101,8 +104,10 @@ export const en: Texts = {
   compassTapBody: 'Your browser needs one tap before it shares the compass.',
   compassTapButton: 'Turn on compass',
 
-  requestingTitle: 'Answer the question',
-  requestingBody: 'Your browser is asking for access. Tap Allow.',
+  requestingTitle: 'Getting your location',
+  requestingBody: 'If your browser asks for your location, tap Allow.',
+  requestingCompassTitle: 'Turning on the compass',
+  requestingCompassBody: 'If your browser asks for motion and orientation, tap Allow.',
   waitingTitle: 'Finding your position',
   waitingBody: 'This can take up to a minute. Stand outdoors with a clear view of the sky.',
 
@@ -200,8 +205,10 @@ export const sv: Texts = {
   compassTapBody: 'Webbläsaren behöver ett tryck innan den delar kompassen.',
   compassTapButton: 'Slå på kompassen',
 
-  requestingTitle: 'Svara på frågan',
-  requestingBody: 'Webbläsaren frågar om åtkomst. Tryck Tillåt.',
+  requestingTitle: 'Hämtar din plats',
+  requestingBody: 'Om webbläsaren frågar om din plats, tryck på Tillåt.',
+  requestingCompassTitle: 'Slår på kompassen',
+  requestingCompassBody: 'Om webbläsaren frågar om rörelse och orientering, tryck på Tillåt.',
   waitingTitle: 'Söker din position',
   waitingBody: 'Det kan ta upp till en minut. Stå utomhus med fri sikt mot himlen.',
 

@@ -85,6 +85,20 @@ export class GeoKit {
     }
     /** Retry only the compass (call from a tap). */
     retryCompass() { this.started = true; this.head?.start(); this.startTrace(); }
+    /**
+     * Start (or restart) only the compass, from the project's own tap and without any screen,
+     * e.g. with the UI option `compassUi: false` (F-033). Must be called inside the tap handler:
+     * iPhone asks for motion access only then. The same as `retryCompass()`.
+     */
+    startCompass() { this.retryCompass(); }
+    /**
+     * Rest the GPS to save battery (F-034): the watch stops, the last fix stays in
+     * `getState().location.fix` with its age, and the status is "standby" (no lost-GPS message).
+     * `wake()` starts it again. See also the location options `standbyWhenHidden` and `idleStandbyMs`.
+     */
+    standby() { this.loc?.standby(); }
+    /** Wake the GPS after `standby()` (searching until a fresh fix), and restart the idle time. */
+    wake() { this.loc?.wake(); }
     /** Retry only GPS (call from a tap). */
     retryLocation() { this.started = true; this.loc?.start(); this.startTrace(); }
     stop() { this.started = false; this.head?.stop(); this.loc?.stop(); this.stopTrace(); this.changed(); }

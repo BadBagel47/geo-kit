@@ -8,6 +8,14 @@ What changed in each geo-kit release, and who it affects (D-016). Each release s
 
 The release workflow uses the section of a version as its release note, so write it before raising the version.
 
+## v0.8.0 – 2026-12-12
+
+New feature (old code keeps working). One change players see: the permission card's wording.
+
+- The card while the browser asks for permission no longer flashes past when location is already allowed, and shows only after 300 ms (B-010). Its wording is softer: "Getting your location" / "If your browser asks for your location, tap Allow." (Swedish "Hämtar din plats"), and its own text when only the compass is asked for ("Turning on the compass"). Projects that overrode `requestingTitle` / `requestingBody` keep their texts.
+- A quiet compass (F-033): the UI option `compassUi: false` keeps the compass running for the project's own use but shows no compass screens, bars or lamp, and the GPS bars as usual; `kit.startCompass()` starts the compass from the project's own tap; `getGuidance(state, { quietCompass: true })` for own screens.
+- GPS standby to save battery (F-034): `kit.standby()` and `kit.wake()`, the status `'standby'` (the last fix is kept with its time, no lost-GPS message), and the location options `standbyWhenHidden` and `idleStandbyMs` (both off by default).
+
 ## v0.7.0 – 2026-12-09
 
 New feature (old code keeps working).

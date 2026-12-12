@@ -28,6 +28,11 @@ export type GuidanceOptions = {
     dismissed?: ReadonlySet<ScreenId>;
     /** Screen opened on purpose by the game, e.g. "calibrate". Shown on top of everything else. */
     forced?: ScreenId | null;
+    /**
+     * F-033: the compass runs for the project's own use (e.g. a cone on a map) but gets no
+     * screens, bars or lamp; GPS guidance is unchanged. Default false.
+     */
+    quietCompass?: boolean;
 };
 export type Guidance = {
     /** Blocking screen to show, or null when the game can be played. */
@@ -45,4 +50,4 @@ export type Guidance = {
         accuracy: number | null;
     };
 };
-export declare function getGuidance(state: GeoKitState, options?: GuidanceOptions): Guidance;
+export declare function getGuidance(fullState: GeoKitState, options?: GuidanceOptions): Guidance;
