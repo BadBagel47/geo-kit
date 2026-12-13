@@ -8,6 +8,12 @@ What changed in each geo-kit release, and who it affects (D-016). Each release s
 
 The release workflow uses the section of a version as its release note, so write it before raising the version.
 
+## v0.9.0 – 2026-12-13
+
+New feature (old code keeps working). Nothing changes for projects that do not import the new part.
+
+- Map gestures and buttons for a project's own Leaflet or MapLibre map, as a separate optional part `geo-kit/map` (`dist/map.js`): `attachMapControls(map, options)` gives Google Maps zoom (double tap; double tap, hold and swipe; two-finger tap; mouse double click), a single-tap callback that waits until a double tap is ruled out (F-035, from vilse F-041), and zoom in and out buttons in a replaceable look (F-036).
+
 ## v0.8.0 – 2026-12-12
 
 New feature (old code keeps working). One change players see: the permission card's wording.

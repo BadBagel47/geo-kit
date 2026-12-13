@@ -388,6 +388,81 @@ try {
     await context.close();
   });
 
+  await check('map controls on Leaflet: double tap, one-handed zoom, buttons, delayed single tap (F-035, F-036)', async () => {
+    const context = await browser.newContext(phone);
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(`map: ${e.message}`));
+    await page.goto(base + 'map.html?lib=leaflet&lang=sv');
+    await page.waitForFunction(() => window.geoKitMap?.map, null, { timeout: 20000 });
+    const zoom = () => page.evaluate(() => window.geoKitMap.map.getZoom());
+    const taps = () => page.evaluate(() => document.querySelector('dd[data-key="Taps on the map"]').textContent);
+    assert.equal(await zoom(), 13);
+    assert.equal(await page.locator('.leaflet-control-zoom').count(), 0, "Leaflet's own buttons are hidden");
+    assert.equal(await page.getByRole('button', { name: 'Zooma in' }).count(), 1);
+    const box = await page.locator('#map').boundingBox();
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 3;
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    // Double tap: one step in, and no tap reported.
+    await touch('touchStart', cx, cy); await touch('touchEnd', cx, cy);
+    await page.waitForTimeout(80);
+    await touch('touchStart', cx, cy); await touch('touchEnd', cx, cy);
+    await page.waitForFunction(() => window.geoKitMap.map.getZoom() === 14, null, { timeout: 3000 });
+    await page.waitForTimeout(500);
+    assert.match(await taps(), /^0 /, 'a double tap is not a tap');
+    // Double tap, hold and swipe down 180 px: about one and a half levels in, snapped to a whole level.
+    await touch('touchStart', cx, cy); await touch('touchEnd', cx, cy);
+    await page.waitForTimeout(80);
+    await touch('touchStart', cx, cy);
+    for (let dy = 20; dy <= 180; dy += 20) await touch('touchMove', cx, cy + dy);
+    const during = await zoom();
+    assert.ok(during > 15 && during < 16, `stepless while swiping: ${during}`);
+    await touch('touchEnd', cx, cy + 180);
+    await page.waitForFunction(() => Number.isInteger(window.geoKitMap.map.getZoom()), null, { timeout: 3000 });
+    assert.ok([15, 16].includes(await zoom()), `snapped: ${await zoom()}`);
+    // The buttons (after the snap animation has finished).
+    await page.waitForTimeout(600);
+    const before = await zoom();
+    await page.getByRole('button', { name: 'Zooma ut' }).click();
+    await page.waitForFunction(z => window.geoKitMap.map.getZoom() === z - 1, before, { timeout: 3000 });
+    await page.waitForTimeout(500);
+    // A single tap is reported after the double-tap window (the click may have scrolled the page).
+    const box2 = await page.locator('#map').boundingBox();
+    const tx = box2.x + box2.width / 2, ty = box2.y + box2.height / 3;
+    await touch('touchStart', tx, ty); await touch('touchEnd', tx, ty);
+    await page.waitForFunction(() => /^1 /.test(document.querySelector('dd[data-key="Taps on the map"]').textContent), null, { timeout: 3000 });
+    await page.locator('#map').screenshot({ path: join(shots, 'map-controls.png') });
+    await context.close();
+  });
+
+  await check('map controls on MapLibre: buttons, double tap, one-handed zoom (F-035, F-036)', async () => {
+    const context = await browser.newContext(phone);
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(`maplibre: ${e.message}`));
+    await page.goto(base + 'map.html?lib=maplibre');
+    await page.waitForFunction(() => window.geoKitMap?.map, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const zoom = () => page.evaluate(() => window.geoKitMap.map.getZoom());
+    assert.equal(await zoom(), 4);
+    assert.equal(await page.evaluate(() => window.geoKitMap.map.doubleClickZoom.isEnabled()), false, "MapLibre's own double-tap zoom is handed over");
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.waitForFunction(() => window.geoKitMap.map.getZoom() === 5, null, { timeout: 3000 });
+    const box = await page.locator('#map').boundingBox();
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 3;
+    const cdp = await context.newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await touch('touchStart', cx, cy); await touch('touchEnd', cx, cy); await page.waitForTimeout(80);
+    await touch('touchStart', cx, cy); await touch('touchEnd', cx, cy);
+    await page.waitForFunction(() => window.geoKitMap.map.getZoom() === 6, null, { timeout: 3000 });
+    await page.waitForTimeout(400);
+    await touch('touchStart', cx, cy); await touch('touchEnd', cx, cy); await page.waitForTimeout(80);
+    await touch('touchStart', cx, cy);
+    for (let dy = 20; dy <= 180; dy += 20) await touch('touchMove', cx, cy + dy);
+    await touch('touchEnd', cx, cy + 180);
+    await page.waitForFunction(() => window.geoKitMap.map.getZoom() === 8, null, { timeout: 3000 });
+    await context.close();
+  });
+
   await check('report: session trace, stream offset for diagnostics only, no coordinates', async () => {
     const page = await open('mode=aim-pitch&sim=1&north=magnetic');
     await page.getByRole('button', { name: 'Allow and start' }).click();

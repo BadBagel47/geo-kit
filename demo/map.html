@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>geo-kit map controls</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="demo.css">
+  <style>
+    .map { position: relative; height: 62vh; min-height: 320px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
+    .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; }
+    .row label { flex: 1 1 140px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>geo-kit <span id="version"></span></h1>
+    <p class="lead">Map gestures and zoom buttons for a project's own map. Try them on a phone: double tap, then double tap, hold and swipe down or up.</p>
+    <p class="hint"><a href="./">← Test page</a></p>
+  </header>
+  <section class="panel" aria-labelledby="setup-title">
+    <h2 id="setup-title">Setup</h2>
+    <form id="setup" class="row">
+      <label>Map library
+        <select name="lib"><option value="leaflet">Leaflet 1.9.4</option><option value="maplibre">MapLibre 4.7.1</option></select>
+      </label>
+      <label>Buttons
+        <select name="pos"><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="none">None</option></select>
+      </label>
+      <label>Look
+        <select name="look"><option value="default">Default</option><option value="dark">Dark (a project's own look)</option></select>
+      </label>
+      <label>Language
+        <select name="lang"><option value="en">English</option><option value="sv">Svenska</option></select>
+      </label>
+    </form>
+  </section>
+  <section class="panel" aria-labelledby="map-title">
+    <h2 id="map-title">Map</h2>
+    <div class="map" id="map"></div>
+    <dl class="readout" id="readout" style="margin-top:12px"></dl>
+    <p class="hint">A single tap is reported only when it is not the start of a double tap, so a project can use it to pick a place.</p>
+  </section>
+  <script type="module" src="map-demo.js"></script>
+</body>
+</html>

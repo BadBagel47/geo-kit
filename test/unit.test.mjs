@@ -1094,3 +1094,48 @@ test('quiet compass with no GPS: the start tap still leaves the intro (F-033, re
     kit.destroy();
   } finally { b.restore(); }
 });
+
+test('map gestures: double tap, one-handed zoom, two-finger tap and a delayed single tap (F-035)', async () => {
+  const { MapGestureRecognizer, PX_PER_ZOOM_LEVEL } = await import('../dist/map-gestures.js');
+  const types = list => list.map(a => a.type);
+  const g = new MapGestureRecognizer();
+  const P = { x: 100, y: 200 };
+  // A single tap is reported only after the double-tap window.
+  assert.deepEqual(g.down(P, 0, 10), []);
+  assert.deepEqual(g.up(P, 80), []);
+  assert.deepEqual(g.poll(200), [], 'not yet: it may become a double tap');
+  assert.deepEqual(g.poll(340), [{ type: 'tap', at: P }]);
+  // Double tap: zoom in one step, and no tap.
+  g.down(P, 1000, 10); g.up(P, 1060);
+  assert.deepEqual(types(g.down({ x: 104, y: 203 }, 1200, 10)), ['hold']);
+  const dt = g.up({ x: 104, y: 203 }, 1260);
+  assert.deepEqual(dt.map(a => [a.type, a.delta]), [['zoomBy', 1], ['release', undefined]]);
+  assert.deepEqual(g.poll(5000), [], 'the first tap of a double tap is never reported');
+  // Double tap, hold and swipe down: stepless zoom in around the second tap; snapped at the end.
+  g.down(P, 6000, 12); g.up(P, 6050);
+  g.down(P, 6150, 12);
+  const z = g.move({ x: 100, y: 200 + PX_PER_ZOOM_LEVEL * 1.5 });
+  assert.deepEqual(z, [{ type: 'zoomTo', zoom: 13.5, around: P }]);
+  assert.equal(g.move({ x: 100, y: 200 - PX_PER_ZOOM_LEVEL })[0].zoom, 11, 'swiping up zooms out');
+  assert.deepEqual(types(g.up({ x: 100, y: 80 }, 6600)), ['snap', 'release']);
+  assert.deepEqual(g.poll(9000), []);
+  // A tap right after a gesture is the finger lifting, not a tap.
+  g.down(P, 6700, 11); g.up(P, 6750);
+  assert.deepEqual(g.poll(7500), [], 'ignored just after a gesture');
+  // Two taps far apart are two taps.
+  g.down(P, 10000, 11); g.up(P, 10050);
+  const early = g.down({ x: 300, y: 500 }, 10150, 11); g.up({ x: 300, y: 500 }, 10200);
+  assert.deepEqual(types([...early, ...g.poll(10500)]), ['tap', 'tap']);
+  // A drag is no tap.
+  g.down(P, 20000, 11); g.move({ x: 160, y: 200 }); g.up({ x: 160, y: 200 }, 20300);
+  assert.deepEqual(g.poll(21000), []);
+  // Two-finger tap zooms out; a pinch does not.
+  g.twoFingersDown(30000);
+  assert.deepEqual(g.twoFingersUp(30120, P), [{ type: 'zoomBy', delta: -1, around: P }]);
+  g.twoFingersDown(31000); g.twoFingersMoved();
+  assert.deepEqual(g.twoFingersUp(31400, P), []);
+  // A longer wait than the window can be asked for, never a shorter one.
+  const slow = new MapGestureRecognizer({ tapWaitMs: 100 });
+  slow.down(P, 0, 1); slow.up(P, 50);
+  assert.deepEqual(slow.poll(200), [], 'never shorter than the double-tap window');
+});

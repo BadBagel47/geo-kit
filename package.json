@@ -1,6 +1,6 @@
 {
   "name": "geo-kit",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "GPS and phone direction (compass, aim, up/down) for location-based web games, with themable permission screens.",
   "type": "module",
   "main": "./dist/index.js",
@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./map": {
+      "types": "./dist/map.d.ts",
+      "default": "./dist/map.js"
     }
   },
   "files": ["dist", "README.md"],
