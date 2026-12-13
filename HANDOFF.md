@@ -2,7 +2,7 @@
 
 - **Rules version:** adapted to agent rules v1.14 (2026-12-06; web basics from WEB.md wait under Pending adaptation).
 - Inventory: 2026-11-11
-- **Publishing:** GitHub Pages from `main`, folder `/` (root `index.html` redirects to `demo/`): https://badbagel47.github.io/geo-kit/demo/. Every push to `main` publishes. Other projects use the library through a git tag (see [docs/INTEGRATION.md](docs/INTEGRATION.md)).
+- **Publishing:** GitHub Pages from `main`, folder `/`, custom domain `geo-kit.trythis.one` (the `CNAME` file; DNS by trythis-infra, DNS only, open to all; since 2026-12-13, D-019; the old badbagel47.github.io address redirects) (root `index.html` redirects to `demo/`): https://geo-kit.trythis.one/demo/. Every push to `main` publishes. Other projects use the library through a git tag (see [docs/INTEGRATION.md](docs/INTEGRATION.md)).
 - **Project language:** English (README, code, docs). The player-facing texts ship in English and Swedish; each game picks its language.
 - **Last updated:** 2026-12-09
 
@@ -95,7 +95,7 @@ These are the project rules (linked from AGENTS.md).
 ## One-time actions
 
 - Done 2026-11-12: GitHub Pages enabled (owner).
-- Pending 2026-12-07 (owner): a tester link for the test page. On network-kit's admin page (https://nk-admin.trythis.one, from Sweden), *Länkar och meddelanden → Testarlänkar*: game `geo-kit`, page `https://badbagel47.github.io/geo-kit/demo/`. Open the link on the phone once; it is kept there. From network-kit 0.23.0 the agent can make links itself (workflow *Playtest link*).
+- Pending 2026-12-07 (owner): a tester link for the test page. On network-kit's admin page (https://nk-admin.trythis.one, from Sweden), *Länkar och meddelanden → Testarlänkar*: game `geo-kit`, page `https://geo-kit.trythis.one/demo/`. Open the link on the phone once; it is kept there. From network-kit 0.23.0 the agent can make links itself (workflow *Playtest link*).
 - Pending 2026-12-07 (owner): add `BadBagel47/network-kit` with write access to the geo-kit session that reads the Playtest reports, so the agent can start network-kit's workflow *Playtest reports*.
 - Done 2026-11-12: automatic releases (`.github/workflows/release.yml`), approved by the owner as adaptation item 1.1.
 

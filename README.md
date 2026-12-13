@@ -15,7 +15,7 @@ GPS position and phone direction for location-based web games, with ready-made, 
 - Every feature can be left out: options for what runs, and screens and helpers are only loaded when imported.
 - No dependencies. Plain JS, Vite or React.
 
-**Test page:** https://badbagel47.github.io/geo-kit/demo/ (open it on a phone, outdoors).
+**Test page:** https://geo-kit.trythis.one/demo/ (open it on a phone, outdoors).
 
 **How to use it in a project:** [docs/INTEGRATION.md](docs/INTEGRATION.md) (also how to keep an own copy for offline apps, and how updates reach projects). What changed per version: [CHANGELOG.md](CHANGELOG.md).
 

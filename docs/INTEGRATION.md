@@ -154,7 +154,7 @@ This is not legal advice. Official guidance: https://www.imy.se/ (data protectio
 
 - Test on the project's own pages, and ask the owner to try it outdoors on a phone.
 - Game coordinates (targets, caches, routes) in client code are project-sensitive information under the shared rules. geo-kit does not protect them; flag them and let the owner choose the protection.
-- Try your settings first on the test page: https://badbagel47.github.io/geo-kit/demo/
+- Try your settings first on the test page: https://geo-kit.trythis.one/demo/
 
 ## 9. Choose the features
 
