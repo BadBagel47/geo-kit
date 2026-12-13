@@ -1,6 +1,6 @@
 # geo-kit – Handoff
 
-- **Rules version:** adapted to agent rules v1.14 (2026-12-06; web basics from WEB.md wait under Pending adaptation).
+- **Rules version:** adapted to agent rules v1.16 (2026-12-13; web basics from WEB.md wait under Pending adaptation).
 - Inventory: 2026-11-11
 - **Publishing:** GitHub Pages from `main`, folder `/`, custom domain `geo-kit.trythis.one` (the `CNAME` file; DNS by trythis-infra, DNS only, open to all; since 2026-12-13, D-019; the old badbagel47.github.io address redirects) (root `index.html` redirects to `demo/`): https://geo-kit.trythis.one/demo/. Every push to `main` publishes. Other projects use the library through a git tag (see [docs/INTEGRATION.md](docs/INTEGRATION.md)).
 - **Project language:** English (README, code, docs). The player-facing texts ship in English and Swedish; each game picks its language.
@@ -26,10 +26,12 @@ Version 0.9.0 is built and tested automatically (65 unit tests, 20 browser check
 
 ## Pending adaptation
 
-Shown to the owner 2026-12-06, not yet approved:
+Shown to the owner 2026-12-06 (item 1.1) and 2026-12-13 (updated for rules v1.16), not yet approved:
 
-- **1 – Web basics (WEB.md in agent-rules)**
-  - 1.1 On the test page and in the library's ready-made screens: no blue tap highlight, a pressed state on buttons, the focus ring only for keyboard users, and an own arrow in the test page's dropdown menus. Changes the product, so it needs the owner's go-ahead.
+- **1 – Web basics (WEB.md in agent-rules, points 1–8)**
+  - 1.1 On the test pages (`demo/`) and in the library's ready-made screens and map buttons: no blue tap highlight, a pressed state on buttons, the focus ring only for keyboard users (point 1); an own arrow in the test page's dropdown menus (point 2); symbols centred on the text (point 4); numbers and units kept together (point 5); mobile basics such as no zoom when tapping text fields and the browser bar colour (point 6); accessibility basics (point 7); the professional UI quality bar (point 8). Much of this is in the design review's groups (docs/BACKLOG.md, proposal A–E); approving 1.1 runs it with group A. Changes the product, so it needs the owner's go-ahead.
+- **2 – Security settings (rules v1.15)**
+  - 2.1 Checked 2026-12-13: Dependabot alerts on (no open alerts), secret scanning and push protection on. CodeQL default setup could not be read from this environment: the owner checks it once at https://github.com/BadBagel47/geo-kit/settings/security_analysis (Code scanning → CodeQL analysis → Set up → Default, if not on).
 
 ## Decisions
 
@@ -38,6 +40,7 @@ Shown to the owner 2026-12-06, not yet approved:
 
 - **Playtest on the test page (2026-12-07, F-017, owner's "rek"):** the test list is in Swedish, like network-kit's panel. **Changed 2026-12-13 (owner, network-kit Q45, "rek"):** the test page moves to its own address under trythis.one, so its tester link does not share storage with other pages on badbagel47.github.io; the address is added from trythis-infra (DNS only, so not behind the Sweden-only rule; trythis-infra's recommendation). Name and hosting: D-019.
 
+- **Base design or own design (WEB.md point 9, 2026-12-13):** geo-kit already has its own design (themable screens with presets), so it keeps it and is not asked; per the owner's decision below, its screens and map buttons take trythis-design's base design as their default when v1 is published, and projects can still restyle them.
 - **Map buttons before the base design (2026-12-13, owner):** build the map buttons now with replaceable looks; switch their default (and the screens') to trythis-design's base design when its v1 is published. A map-button component was proposed to the design session the same day.
 - **Map controls in geo-kit (2026-12-13, owner):** map gestures (F-035) and standard map buttons (F-036) live in geo-kit as a separate, optional part, loaded only by projects that import it; each project chooses geo-kit's map controls or its own. The buttons use geo-kit's default theme and can be restyled by the project like the screens. geo-kit still draws no maps (the projects keep their map library).
 - **GPS standby (2026-12-12, F-034, owner's "rek"):** automatic standby while the page is hidden and after a time without use are options, off by default, so games that need a running GPS are unchanged.
@@ -91,6 +94,7 @@ These are the project rules (linked from AGENTS.md).
 - The published site (`badbagel47.github.io`) cannot be reached from the environment, so publishing could not be verified by the agent.
 - Some GitHub API paths (e.g. Pages build status) are refused through the proxy; repo, issue, PR and release reads work.
 - 2026-12-06: `BadBagel47/network-kit` is readable but not attached to the session, so its workflows (e.g. *Playtest reports*) cannot be started until it is added with write access.
+- 2026-12-13: security alerts: Dependabot alerts are readable (none open); code scanning (403) and secret scanning alerts (blocked by the proxy) cannot be read from this environment; the repository's security settings can be read.
 - 2026-12-07: `BadBagel47/network-kit` can be read by cloning (public), but its workflows cannot be started from a geo-kit session unless it is added with write access.
 - 2026-12-06: deleting remote branches is refused in this environment. The session branch `ccr-5eda4121-0t0dto` is fully merged (the same commit as `main` on 2026-11-15) and was left in place.
 
