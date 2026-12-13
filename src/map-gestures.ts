@@ -39,7 +39,7 @@ export type GestureAction =
   /** A single tap, once a double tap is ruled out. */
   | { type: 'tap'; at: Point };
 
-type Down = { at: Point; time: number };
+type Down = { at: Point; time: number; tapAllowed: boolean };
 
 export class MapGestureRecognizer {
   private lastTap: (Down & { end: number }) | null = null;
@@ -50,16 +50,19 @@ export class MapGestureRecognizer {
   private moved = false;
   private pendingTap: { at: Point; due: number } | null = null;
   private quietUntil = -Infinity;
-  private twoFinger: { time: number; moved: boolean } | null = null;
+  private twoFinger: { time: number; moved: boolean; start: Point[] } | null = null;
 
   constructor(private readonly options: { tapWaitMs?: number; pxPerZoomLevel?: number } = {}) {}
 
   /** Never shorter than the double-tap window, or a double tap would also report a tap. */
   private get tapWaitMs(): number { return Math.max(DOUBLE_TAP_MS, this.options.tapWaitMs ?? DOUBLE_TAP_MS); }
 
-  /** One finger down. `zoom` is the map's zoom now (needed if a one-handed zoom begins). */
-  down(at: Point, time: number, zoom: number): GestureAction[] {
-    this.current = { at, time };
+  /**
+   * One finger down. `zoom` is the map's zoom now (needed if a one-handed zoom begins).
+   * `tapAllowed` false: a single tap here is not reported (e.g. on a marker), gestures still work.
+   */
+  down(at: Point, time: number, zoom: number, tapAllowed = true): GestureAction[] {
+    this.current = { at, time, tapAllowed };
     this.moved = false;
     this.zooming = false;
     const last = this.lastTap;
@@ -97,24 +100,51 @@ export class MapGestureRecognizer {
       this.lastTap = null;
       this.quietUntil = time + AFTER_GESTURE_MS;
       if (this.zooming) return [{ type: 'snap', around: c.at }, { type: 'release' }];
+      // A second tap held still for long is no double tap.
+      if (time - c.time > TAP_MAX_MS) return [{ type: 'release' }];
       return [{ type: 'zoomBy', delta: 1, around: c.at }, { type: 'release' }];
     }
     const isTap = !this.moved && time - c.time <= TAP_MAX_MS && dist(c.at, at) <= TAP_SLOP_PX;
     this.lastTap = isTap ? { ...c, end: time } : null;
-    if (isTap && time >= this.quietUntil) this.pendingTap = { at: c.at, due: time + this.tapWaitMs };
+    if (isTap && c.tapAllowed && time >= this.quietUntil) this.pendingTap = { at: c.at, due: time + this.tapWaitMs };
     return [];
   }
 
-  /** A second finger came down: a pinch or a two-finger tap, never a one-finger gesture. */
-  twoFingersDown(time: number): GestureAction[] {
-    const out: GestureAction[] = this.second ? [{ type: 'release' }] : [];
-    this.current = null; this.second = false; this.zooming = false; this.lastTap = null; this.pendingTap = null;
-    this.twoFinger = { time, moved: false };
+  /**
+   * Two or more fingers are down: a pinch or a two-finger tap, never a one-finger gesture. A
+   * one-handed zoom that was running is snapped and panning given back first.
+   */
+  twoFingersDown(time: number, points: Point[] = []): GestureAction[] {
+    const out = this.endOneFinger();
+    this.lastTap = null; this.pendingTap = null;
+    // A finger added to a two-finger touch keeps its start; only a new touch restarts it.
+    if (!this.twoFinger) this.twoFinger = { time, moved: false, start: points };
+    else if (points.length > this.twoFinger.start.length) this.twoFinger.moved = true; // three fingers: no tap
     return out;
   }
 
-  /** Fingers moved while two were down (a pinch, which the map handles itself). */
-  twoFingersMoved(): void { if (this.twoFinger) this.twoFinger.moved = true; }
+  /** Fingers moved while two were down: beyond the slop it is a pinch, which the map handles. */
+  twoFingersMoved(points: Point[] = []): void {
+    const t = this.twoFinger;
+    if (!t) return;
+    if (!points.length || points.some((p, i) => !t.start[i] || dist(p, t.start[i]) > TAP_SLOP_PX)) t.moved = true;
+  }
+
+  /** The touch was cancelled (a call, the app switched): end any gesture cleanly. */
+  cancel(): GestureAction[] {
+    const out = this.endOneFinger();
+    this.lastTap = null; this.twoFinger = null;
+    return out;
+  }
+
+  private endOneFinger(): GestureAction[] {
+    const c = this.current;
+    const out: GestureAction[] = [];
+    if (this.second && this.zooming && c) out.push({ type: 'snap', around: c.at });
+    if (this.second) out.push({ type: 'release' });
+    this.current = null; this.second = false; this.zooming = false;
+    return out;
+  }
 
   /** The last finger lifted after a two-finger touch: a quick one without movement zooms out. */
   twoFingersUp(time: number, around: Point): GestureAction[] {

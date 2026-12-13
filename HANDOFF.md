@@ -8,7 +8,7 @@
 
 ## Current state
 
-Version 0.8.0 is built and tested automatically (63 unit tests, 18 browser checks with simulated sensors). 0.8.0: the permission card no longer flashes and has softer wording (B-010), a quiet compass for apps (F-033) and GPS standby to save battery (F-034), all for vilse. The test page also measures the compass's real error against known directions (F-025) and how fast direction and GPS come back after the phone was locked (D-018 item 1). 0.7.0 adds pointing at targets in the sky and on the ground (F-024: `aimOffset`, `aimableDirection`, `AimMonitor`, optional adaptive smoothing), measures a suspected uncalibrated compass on Android without showing it (F-023 phase 1), and writes down that projects choose their features (D-017). 0.6.0 added the accuracy cone (F-022) and updates for projects (D-016). Releases are created automatically by `.github/workflows/release.yml` from CHANGELOG.md. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling, the Android accuracy estimate, the calibration suspicion, sky targets and Playtest on a real phone are untested.
+Version 0.9.0 is built and tested automatically (65 unit tests, 20 browser checks with simulated sensors; the two map checks load Leaflet and MapLibre from unpkg, so the browser test needs network). 0.9.0 adds the optional map part `geo-kit/map` (F-035 gestures, F-036 buttons). 0.8.0: the permission card no longer flashes and has softer wording (B-010), a quiet compass for apps (F-033) and GPS standby to save battery (F-034), all for vilse. The test page also measures the compass's real error against known directions (F-025) and how fast direction and GPS come back after the phone was locked (D-018 item 1). 0.7.0 adds pointing at targets in the sky and on the ground (F-024: `aimOffset`, `aimableDirection`, `AimMonitor`, optional adaptive smoothing), measures a suspected uncalibrated compass on Android without showing it (F-023 phase 1), and writes down that projects choose their features (D-017). 0.6.0 added the accuracy cone (F-022) and updates for projects (D-016). Releases are created automatically by `.github/workflows/release.yml` from CHANGELOG.md. The library has **not yet been fully tested on real phones outdoors** (D-005); the iPhone handling, the Android accuracy estimate, the calibration suspicion, sky targets and Playtest on a real phone are untested.
 
 ## Projects that use geo-kit
 
@@ -130,6 +130,8 @@ These are the project rules (linked from AGENTS.md).
 | `CHANGELOG.md` | What changed per version and its kind; the release notes (D-016). |
 | `scripts/vendor.mjs` | Copies `dist/` into a project that keeps its own copy. |
 | `templates/update-geo-kit.yml` | Update proposals for projects with a copy (installed in the project). |
+| `src/map.ts`, `src/map-gestures.ts` | Optional map part `geo-kit/map`: gestures and buttons for a project's own Leaflet or MapLibre map (F-035, F-036). |
+| `demo/map.html`, `demo/map-demo.js` | Map controls test page. |
 | `src/accuracy.ts` | Heading accuracy estimate and `accuracyCone()` (F-022). |
 | `src/aim.ts` | Pointing at a target direction: `aimOffset()` and `AimMonitor` (F-024). |
 | `src/calibration.ts` | Suspected uncalibrated compass on Android, measured only (F-023). |
@@ -141,8 +143,8 @@ These are the project rules (linked from AGENTS.md).
 
 ## Latest entries
 
+- 2026-12-13 – Version 0.9.0: optional map gestures and zoom buttons for all map projects (F-035, F-036), reviewed by Fable; test page moved to geo-kit.trythis.one (D-019, waits for the owner's Pages setting).
 - 2026-12-12 – Version 0.8.0 for vilse: no flashing permission card and softer wording (B-010), quiet compass (F-033), GPS standby (F-034). Reviewed by Fable; fixes made.
 - 2026-12-09 – Test page: the compass's real error against known directions (F-025) and coming back after locking the phone (D-018 item 1), field tests GK-10 and GK-11. Reviewed by Fable; fixes made.
 - 2026-12-09 – Version 0.7.0: sky and ground targets (F-024), calibration suspicion measured on Android (F-023 phase 1), projects choose their features (D-017). Built by Fable, independently reviewed by Fable and by the session's model; findings fixed. Owner's decision: Fable for checks.
 - 2026-12-08 – Version 0.6.0: accuracy cone (F-022) and updates for projects that use geo-kit (D-016), both from gc-pocket-brain's plan to use geo-kit (its F-027).
-- 2026-12-07 – Version 0.5.0: Playtest on the test page with a Swedish field-test list and a phone-measured summary (F-017), frozen windows and `markProblem()` in the report (F-019), regression test for the noxari report case (F-020). network-kit answered geo-kit's questions in its D-168.

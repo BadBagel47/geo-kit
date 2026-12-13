@@ -73,16 +73,25 @@ export declare class MapGestureRecognizer {
     });
     /** Never shorter than the double-tap window, or a double tap would also report a tap. */
     private get tapWaitMs();
-    /** One finger down. `zoom` is the map's zoom now (needed if a one-handed zoom begins). */
-    down(at: Point, time: number, zoom: number): GestureAction[];
+    /**
+     * One finger down. `zoom` is the map's zoom now (needed if a one-handed zoom begins).
+     * `tapAllowed` false: a single tap here is not reported (e.g. on a marker), gestures still work.
+     */
+    down(at: Point, time: number, zoom: number, tapAllowed?: boolean): GestureAction[];
     /** The finger moved. Returns a zoom while a one-handed zoom runs. */
     move(at: Point): GestureAction[];
     /** The finger lifted. */
     up(at: Point, time: number): GestureAction[];
-    /** A second finger came down: a pinch or a two-finger tap, never a one-finger gesture. */
-    twoFingersDown(time: number): GestureAction[];
-    /** Fingers moved while two were down (a pinch, which the map handles itself). */
-    twoFingersMoved(): void;
+    /**
+     * Two or more fingers are down: a pinch or a two-finger tap, never a one-finger gesture. A
+     * one-handed zoom that was running is snapped and panning given back first.
+     */
+    twoFingersDown(time: number, points?: Point[]): GestureAction[];
+    /** Fingers moved while two were down: beyond the slop it is a pinch, which the map handles. */
+    twoFingersMoved(points?: Point[]): void;
+    /** The touch was cancelled (a call, the app switched): end any gesture cleanly. */
+    cancel(): GestureAction[];
+    private endOneFinger;
     /** The last finger lifted after a two-finger touch: a quick one without movement zooms out. */
     twoFingersUp(time: number, around: Point): GestureAction[];
     /** Call on a timer (e.g. every 50 ms): reports a single tap once its wait has passed. */

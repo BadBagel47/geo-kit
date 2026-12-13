@@ -413,10 +413,15 @@ try {
     // Double tap, hold and swipe down 180 px: about one and a half levels in, snapped to a whole level.
     await touch('touchStart', cx, cy); await touch('touchEnd', cx, cy);
     await page.waitForTimeout(80);
+    const tilesBefore = await page.evaluate(() => [...document.querySelectorAll('.leaflet-tile')]);
+    await page.evaluate(() => { window.__resets = 0; window.geoKitMap.map.on('viewprereset', () => window.__resets++); window.__tiles = new Set(document.querySelectorAll('.leaflet-tile-loaded')); });
     await touch('touchStart', cx, cy);
     for (let dy = 20; dy <= 180; dy += 20) await touch('touchMove', cx, cy + dy);
     const during = await zoom();
     assert.ok(during > 15 && during < 16, `stepless while swiping: ${during}`);
+    assert.equal(await page.evaluate(() => window.__resets), 0, 'no view reset while swiping (tiles are kept)');
+    assert.ok(await page.evaluate(() => [...window.__tiles].some(t => t.isConnected)), 'the tiles stay on screen while swiping');
+    void tilesBefore;
     await touch('touchEnd', cx, cy + 180);
     await page.waitForFunction(() => Number.isInteger(window.geoKitMap.map.getZoom()), null, { timeout: 3000 });
     assert.ok([15, 16].includes(await zoom()), `snapped: ${await zoom()}`);
@@ -432,6 +437,26 @@ try {
     await touch('touchStart', tx, ty); await touch('touchEnd', tx, ty);
     await page.waitForFunction(() => /^1 /.test(document.querySelector('dd[data-key="Taps on the map"]').textContent), null, { timeout: 3000 });
     await page.locator('#map').screenshot({ path: join(shots, 'map-controls.png') });
+    // A project's own button inside the map: two quick taps are two clicks, no zoom, no map tap.
+    await page.evaluate(() => {
+      const b = document.createElement('button'); b.id = 'own'; b.textContent = 'Own';
+      Object.assign(b.style, { position: 'absolute', left: '12px', top: '12px', zIndex: 1000, width: '60px', height: '44px' });
+      window.__own = 0; b.addEventListener('click', () => window.__own++);
+      window.geoKitMap.map.getContainer().append(b);
+    });
+    await page.waitForTimeout(500);
+    const z0 = await zoom(), t0 = await taps();
+    const ob = await page.locator('#own').boundingBox();
+    const ox = ob.x + 30, oy = ob.y + 22;
+    await touch('touchStart', ox, oy); await touch('touchEnd', ox, oy); await page.waitForTimeout(80);
+    await touch('touchStart', ox, oy); await touch('touchEnd', ox, oy); await page.waitForTimeout(700);
+    assert.equal(await zoom(), z0, 'no zoom on a double tap on the project\'s own button');
+    assert.equal(await taps(), t0, 'no map tap under the project\'s own button');
+    // The project locked panning: a double tap must not turn it back on.
+    await page.evaluate(() => window.geoKitMap.map.dragging.disable());
+    await touch('touchStart', tx, ty); await touch('touchEnd', tx, ty); await page.waitForTimeout(80);
+    await touch('touchStart', tx, ty); await touch('touchEnd', tx, ty); await page.waitForTimeout(700);
+    assert.equal(await page.evaluate(() => window.geoKitMap.map.dragging.enabled()), false, 'panning stays as the project set it');
     await context.close();
   });
 
@@ -459,7 +484,11 @@ try {
     await touch('touchStart', cx, cy);
     for (let dy = 20; dy <= 180; dy += 20) await touch('touchMove', cx, cy + dy);
     await touch('touchEnd', cx, cy + 180);
-    await page.waitForFunction(() => window.geoKitMap.map.getZoom() === 8, null, { timeout: 3000 });
+    // A vector map keeps the zoom where the finger left it (1.5 levels for 180 px), no snapping.
+    await page.waitForTimeout(400);
+    const after = await zoom();
+    assert.ok(Math.abs(after - 7.5) < 0.1, `one-handed zoom on MapLibre: ${after}`);
+    assert.equal(await page.evaluate(() => window.geoKitMap.map.touchZoomRotate._tapDragZoom?.isEnabled?.()), false, "MapLibre's own tap-and-drag zoom is handed over");
     await context.close();
   });
 

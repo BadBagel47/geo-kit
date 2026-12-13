@@ -20,16 +20,21 @@ export type MapAdapter = {
     getZoom(): number;
     minZoom(): number;
     maxZoom(): number;
-    /** Set the zoom around a container point; `animate` false for the one-handed zoom. */
-    zoomAround(zoom: number, around: Point, animate: boolean): void;
+    /** Zoom by whole steps around a container point, animated; steps asked for during an animation add up. */
+    zoomStep(delta: number, around: Point): void;
+    /** One-handed zoom while the finger moves: this (fractional) zoom around the point, at once and without reloading tiles. */
+    zoomLive(zoom: number, around: Point): void;
+    /** The one-handed zoom ended: settle (a tile map snaps to a whole level, a vector map stays). */
+    zoomLiveEnd(around: Point): void;
     /** The map's coordinate at a container point, as the library gives it. */
     pointToLatLng(point: Point): unknown;
+    getPanning(): boolean;
     setPanning(enabled: boolean): void;
-    /** Turn the library's own double-tap / double-click zoom off; returns a function that restores it. */
+    /** Turn the library's own double-tap and tap-and-drag zoom off; returns a function that restores them. */
     takeOverDoubleTap(): () => void;
     /** Hide the library's own zoom buttons, if it shows any; returns a function that restores them. */
     hideOwnZoomButtons(): () => void;
-    /** Call `listener` after every zoom change; returns a function that stops it. */
+    /** Call `listener` after every zoom change (and when the zoom limits change); returns a function that stops it. */
     onZoom(listener: () => void): () => void;
 };
 export type MapTheme = {
@@ -82,8 +87,12 @@ export type MapControls = {
     element: HTMLElement | null;
     destroy(): void;
 };
-/** The buttons' CSS. Defaults follow geo-kit's screens; every value is a `--gk-map-*` variable. */
-export declare const MAP_CSS = "\n.gk-map-controls{--gk-map-size:48px;--gk-map-background:#ffffff;--gk-map-foreground:#1b1f24;--gk-map-border:rgba(27,31,36,.18);\n--gk-map-pressed:#e8ecf2;--gk-map-focus:#1d4ed8;--gk-map-radius:14px;--gk-map-shadow:0 4px 14px rgba(0,0,0,.18);--gk-map-gap:0px;\n--gk-map-inset:16px;--gk-map-inset-bottom:28px;--gk-map-z:1000;\nposition:absolute;z-index:var(--gk-map-z);display:flex;flex-direction:column;gap:var(--gk-map-gap);\nborder-radius:var(--gk-map-radius);box-shadow:var(--gk-map-shadow);background:var(--gk-map-background);overflow:hidden;\nmargin:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}\n.gk-map-controls--bottom-right{right:var(--gk-map-inset);bottom:var(--gk-map-inset-bottom)}\n.gk-map-controls--bottom-left{left:var(--gk-map-inset);bottom:var(--gk-map-inset-bottom)}\n.gk-map-controls--top-right{right:var(--gk-map-inset);top:var(--gk-map-inset)}\n.gk-map-controls--top-left{left:var(--gk-map-inset);top:var(--gk-map-inset)}\n.gk-map-btn{all:unset;box-sizing:border-box;display:grid;place-items:center;width:var(--gk-map-size);height:var(--gk-map-size);\ncolor:var(--gk-map-foreground);background:var(--gk-map-background);cursor:pointer;touch-action:manipulation;\n-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}\n.gk-map-btn+.gk-map-btn{border-top:1px solid var(--gk-map-border)}\n.gk-map-btn svg{width:22px;height:22px;display:block}\n.gk-map-btn:active{background:var(--gk-map-pressed)}\n.gk-map-btn:focus-visible{outline:3px solid var(--gk-map-focus);outline-offset:-3px}\n.gk-map-btn:disabled{opacity:.4;cursor:default}\n@media (hover:hover){.gk-map-btn:not(:disabled):hover{background:var(--gk-map-pressed)}}\n@media (forced-colors:active){.gk-map-btn{border:1px solid ButtonText}}\n";
+/**
+ * The buttons' CSS. Every value is a variable: geo-kit's own `--gk-map-*` (set them with `theme`,
+ * or on any ancestor), then the shared base design's `--tt-map-btn-*` (trythis-design F-005,
+ * preliminary names), then geo-kit's defaults.
+ */
+export declare const MAP_CSS = "\n.gk-map-controls{\n--_s:var(--gk-map-size,var(--tt-map-btn-size,48px));--_bg:var(--gk-map-background,var(--tt-map-btn-bg,#ffffff));\n--_fg:var(--gk-map-foreground,var(--tt-map-btn-fg,#1b1f24));--_bd:var(--gk-map-border,var(--tt-map-btn-border,rgba(27,31,36,.18)));\n--_r:var(--gk-map-radius,var(--tt-map-btn-radius,14px));--_sh:var(--gk-map-shadow,var(--tt-map-btn-shadow,0 4px 14px rgba(0,0,0,.18)));\n--_g:var(--gk-map-gap,var(--tt-map-btn-gap,0px));--_in:var(--gk-map-inset,var(--tt-map-offset,16px));\n--_inb:var(--gk-map-inset-bottom,var(--tt-map-offset,28px));--_pr:var(--gk-map-pressed,#e8ecf2);--_fo:var(--gk-map-focus,#1d4ed8);\nposition:absolute;z-index:var(--gk-map-z,1000);display:flex;flex-direction:column;gap:var(--_g);\nborder-radius:var(--_r);box-shadow:var(--_sh);background:var(--_bg);overflow:hidden;\nmargin:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}\n.gk-map-controls--bottom-right{right:var(--_in);bottom:var(--_inb)}\n.gk-map-controls--bottom-left{left:var(--_in);bottom:var(--_inb)}\n.gk-map-controls--top-right{right:var(--_in);top:var(--_in)}\n.gk-map-controls--top-left{left:var(--_in);top:var(--_in)}\n.gk-map-btn{all:unset;box-sizing:border-box;display:grid;place-items:center;width:var(--_s);height:var(--_s);\ncolor:var(--_fg);background:var(--_bg);cursor:pointer;touch-action:manipulation;\n-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}\n.gk-map-btn+.gk-map-btn{border-top:1px solid var(--_bd)}\n.gk-map-btn svg{width:22px;height:22px;display:block}\n.gk-map-btn:active{background:var(--_pr)}\n.gk-map-btn:focus-visible{outline:3px solid var(--_fo);outline-offset:-3px}\n.gk-map-btn[aria-disabled=true]{opacity:.4;cursor:default}\n@media (hover:hover){.gk-map-btn:not([aria-disabled=true]):hover{background:var(--_pr)}}\n@media (forced-colors:active){.gk-map-btn{border:1px solid ButtonText}}\n";
 /**
  * Add Google Maps gestures and zoom buttons to a Leaflet or MapLibre map (detected from the
  * map object), or to any map through `options.adapter`. Returns `destroy()`, which removes

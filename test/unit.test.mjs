@@ -1139,3 +1139,34 @@ test('map gestures: double tap, one-handed zoom, two-finger tap and a delayed si
   slow.down(P, 0, 1); slow.up(P, 50);
   assert.deepEqual(slow.poll(200), [], 'never shorter than the double-tap window');
 });
+
+test('map gestures, review fixes: cancel snaps, two-finger slop, no tap on own-click targets, held second tap (F-035)', async () => {
+  const { MapGestureRecognizer, PX_PER_ZOOM_LEVEL } = await import('../dist/map-gestures.js');
+  const types = list => list.map(a => a.type);
+  const P = { x: 100, y: 200 };
+  const g = new MapGestureRecognizer();
+  // A cancelled one-handed zoom snaps and gives panning back.
+  g.down(P, 0, 10); g.up(P, 50); g.down(P, 150, 10); g.move({ x: 100, y: 200 + PX_PER_ZOOM_LEVEL / 2 });
+  assert.deepEqual(types(g.cancel()), ['snap', 'release']);
+  // A second finger mid-swipe does the same.
+  g.down(P, 1000, 10); g.up(P, 1050); g.down(P, 1150, 10); g.move({ x: 100, y: 260 });
+  assert.deepEqual(types(g.twoFingersDown(1300, [P, { x: 200, y: 200 }])), ['snap', 'release']);
+  g.twoFingersUp(1900, P);
+  // Two-finger tap: a jitter of a pixel or two is still a tap; a real pinch is not.
+  g.twoFingersDown(3000, [P, { x: 200, y: 200 }]); g.twoFingersMoved([{ x: 101, y: 201 }, { x: 199, y: 202 }]);
+  assert.deepEqual(types(g.twoFingersUp(3120, P)), ['zoomBy']);
+  g.twoFingersDown(4000, [P, { x: 200, y: 200 }]); g.twoFingersMoved([{ x: 80, y: 200 }, { x: 230, y: 200 }]);
+  assert.deepEqual(g.twoFingersUp(4120, P), []);
+  // Three fingers are no two-finger tap.
+  g.twoFingersDown(5000, [P, { x: 200, y: 200 }]); g.twoFingersDown(5020, [P, { x: 200, y: 200 }, { x: 300, y: 300 }]);
+  assert.deepEqual(g.twoFingersUp(5100, P), []);
+  // A tap on something with its own click (a marker) is not reported, but double tap still zooms.
+  g.down(P, 6000, 10, false); g.up(P, 6050);
+  assert.deepEqual(g.poll(7000), []);
+  g.down(P, 8000, 10, false); g.up(P, 8050);
+  assert.deepEqual(types(g.down(P, 8150, 10, false)), ['hold']);
+  assert.deepEqual(types(g.up(P, 8200)), ['zoomBy', 'release']);
+  // A second tap held still for long is no double tap.
+  g.down(P, 9000, 10); g.up(P, 9050); g.down(P, 9150, 10);
+  assert.deepEqual(types(g.up(P, 9900)), ['release']);
+});

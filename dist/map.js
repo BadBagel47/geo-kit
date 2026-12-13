@@ -11,35 +11,47 @@
  * the buttons off and draws its own. When the shared base design (trythis-design) has map
  * buttons, they become the default here.
  */
-import { MapGestureRecognizer } from './map-gestures.js';
+import { MapGestureRecognizer, TAP_SLOP_PX } from './map-gestures.js';
 const LABELS = {
     en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', group: 'Map zoom' },
     sv: { zoomIn: 'Zooma in', zoomOut: 'Zooma ut', group: 'Kartans zoom' },
 };
 const STYLE_ID = 'gk-map-style';
-/** The buttons' CSS. Defaults follow geo-kit's screens; every value is a `--gk-map-*` variable. */
+/**
+ * The buttons' CSS. Every value is a variable: geo-kit's own `--gk-map-*` (set them with `theme`,
+ * or on any ancestor), then the shared base design's `--tt-map-btn-*` (trythis-design F-005,
+ * preliminary names), then geo-kit's defaults.
+ */
 export const MAP_CSS = `
-.gk-map-controls{--gk-map-size:48px;--gk-map-background:#ffffff;--gk-map-foreground:#1b1f24;--gk-map-border:rgba(27,31,36,.18);
---gk-map-pressed:#e8ecf2;--gk-map-focus:#1d4ed8;--gk-map-radius:14px;--gk-map-shadow:0 4px 14px rgba(0,0,0,.18);--gk-map-gap:0px;
---gk-map-inset:16px;--gk-map-inset-bottom:28px;--gk-map-z:1000;
-position:absolute;z-index:var(--gk-map-z);display:flex;flex-direction:column;gap:var(--gk-map-gap);
-border-radius:var(--gk-map-radius);box-shadow:var(--gk-map-shadow);background:var(--gk-map-background);overflow:hidden;
+.gk-map-controls{
+--_s:var(--gk-map-size,var(--tt-map-btn-size,48px));--_bg:var(--gk-map-background,var(--tt-map-btn-bg,#ffffff));
+--_fg:var(--gk-map-foreground,var(--tt-map-btn-fg,#1b1f24));--_bd:var(--gk-map-border,var(--tt-map-btn-border,rgba(27,31,36,.18)));
+--_r:var(--gk-map-radius,var(--tt-map-btn-radius,14px));--_sh:var(--gk-map-shadow,var(--tt-map-btn-shadow,0 4px 14px rgba(0,0,0,.18)));
+--_g:var(--gk-map-gap,var(--tt-map-btn-gap,0px));--_in:var(--gk-map-inset,var(--tt-map-offset,16px));
+--_inb:var(--gk-map-inset-bottom,var(--tt-map-offset,28px));--_pr:var(--gk-map-pressed,#e8ecf2);--_fo:var(--gk-map-focus,#1d4ed8);
+position:absolute;z-index:var(--gk-map-z,1000);display:flex;flex-direction:column;gap:var(--_g);
+border-radius:var(--_r);box-shadow:var(--_sh);background:var(--_bg);overflow:hidden;
 margin:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
-.gk-map-controls--bottom-right{right:var(--gk-map-inset);bottom:var(--gk-map-inset-bottom)}
-.gk-map-controls--bottom-left{left:var(--gk-map-inset);bottom:var(--gk-map-inset-bottom)}
-.gk-map-controls--top-right{right:var(--gk-map-inset);top:var(--gk-map-inset)}
-.gk-map-controls--top-left{left:var(--gk-map-inset);top:var(--gk-map-inset)}
-.gk-map-btn{all:unset;box-sizing:border-box;display:grid;place-items:center;width:var(--gk-map-size);height:var(--gk-map-size);
-color:var(--gk-map-foreground);background:var(--gk-map-background);cursor:pointer;touch-action:manipulation;
+.gk-map-controls--bottom-right{right:var(--_in);bottom:var(--_inb)}
+.gk-map-controls--bottom-left{left:var(--_in);bottom:var(--_inb)}
+.gk-map-controls--top-right{right:var(--_in);top:var(--_in)}
+.gk-map-controls--top-left{left:var(--_in);top:var(--_in)}
+.gk-map-btn{all:unset;box-sizing:border-box;display:grid;place-items:center;width:var(--_s);height:var(--_s);
+color:var(--_fg);background:var(--_bg);cursor:pointer;touch-action:manipulation;
 -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-.gk-map-btn+.gk-map-btn{border-top:1px solid var(--gk-map-border)}
+.gk-map-btn+.gk-map-btn{border-top:1px solid var(--_bd)}
 .gk-map-btn svg{width:22px;height:22px;display:block}
-.gk-map-btn:active{background:var(--gk-map-pressed)}
-.gk-map-btn:focus-visible{outline:3px solid var(--gk-map-focus);outline-offset:-3px}
-.gk-map-btn:disabled{opacity:.4;cursor:default}
-@media (hover:hover){.gk-map-btn:not(:disabled):hover{background:var(--gk-map-pressed)}}
+.gk-map-btn:active{background:var(--_pr)}
+.gk-map-btn:focus-visible{outline:3px solid var(--_fo);outline-offset:-3px}
+.gk-map-btn[aria-disabled=true]{opacity:.4;cursor:default}
+@media (hover:hover){.gk-map-btn:not([aria-disabled=true]):hover{background:var(--_pr)}}
 @media (forced-colors:active){.gk-map-btn{border:1px solid ButtonText}}
 `;
+/** Taps here are never map gestures: controls, popups and form elements inside the map. */
+const NOT_THE_MAP = '.gk-map-controls,.leaflet-control,.leaflet-popup,.maplibregl-ctrl,.maplibregl-popup,button,a,input,select,textarea,label,[contenteditable],[data-gk-map-ignore]';
+/** Taps here still allow gestures, but are not reported by `onTap` (the thing has its own click). */
+const OWN_CLICK = '.leaflet-marker-icon,.leaflet-interactive,.maplibregl-marker,[data-gk-map-no-tap]';
+const within = (e, selector) => !!e.target?.closest?.(selector);
 const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>';
 const kebab = (s) => s.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
@@ -52,26 +64,45 @@ export function attachMapControls(map, options = {}) {
     const adapter = options.adapter ?? adapterFor(map);
     const cleanups = [];
     const container = adapter.container;
+    if (container.dataset.gkMapControls)
+        throw new Error('geo-kit map controls are already attached to this map; destroy() the first ones');
+    container.dataset.gkMapControls = '1';
+    cleanups.push(() => { delete container.dataset.gkMapControls; });
+    const tapWait = Math.max(250, options.tapWaitMs ?? 250);
+    const reportTap = (at) => {
+        try {
+            options.onTap?.({ point: at, latlng: adapter.pointToLatLng(at) });
+        }
+        catch (error) {
+            setTimeout(() => { throw error; });
+        }
+    };
     // ---- Gestures (F-035) ----
     if (options.gestures !== false) {
         const g = new MapGestureRecognizer({ tapWaitMs: options.tapWaitMs });
         let timer = null;
-        const rect = () => container.getBoundingClientRect();
-        const local = (t) => { const r = rect(); return { x: t.clientX - r.left, y: t.clientY - r.top }; };
+        /** Panning as the project had it before a gesture took it: given back as it was. */
+        let panningBefore = null;
+        const local = (t) => { const r = container.getBoundingClientRect(); return { x: t.clientX - r.left, y: t.clientY - r.top }; };
         const run = (actions) => {
             for (const a of actions) {
-                if (a.type === 'hold')
+                if (a.type === 'hold') {
+                    panningBefore ?? (panningBefore = adapter.getPanning());
                     adapter.setPanning(false);
-                else if (a.type === 'release')
-                    adapter.setPanning(true);
+                }
+                else if (a.type === 'release') {
+                    if (panningBefore !== null)
+                        adapter.setPanning(panningBefore);
+                    panningBefore = null;
+                }
                 else if (a.type === 'zoomTo')
-                    adapter.zoomAround(clamp(a.zoom, adapter.minZoom(), adapter.maxZoom()), a.around, false);
+                    adapter.zoomLive(clamp(a.zoom, adapter.minZoom(), adapter.maxZoom()), a.around);
                 else if (a.type === 'zoomBy')
-                    adapter.zoomAround(clamp(Math.round(adapter.getZoom()) + a.delta, adapter.minZoom(), adapter.maxZoom()), a.around, true);
+                    adapter.zoomStep(a.delta, a.around);
                 else if (a.type === 'snap')
-                    adapter.zoomAround(clamp(Math.round(adapter.getZoom()), adapter.minZoom(), adapter.maxZoom()), a.around, true);
+                    adapter.zoomLiveEnd(a.around);
                 else if (a.type === 'tap')
-                    options.onTap?.({ point: a.at, latlng: adapter.pointToLatLng(a.at) });
+                    reportTap(a.at);
             }
             schedule();
         };
@@ -84,16 +115,16 @@ export function attachMapControls(map, options = {}) {
             if (due !== null)
                 timer = setTimeout(() => { timer = null; run(g.poll(performance.now())); }, Math.max(0, due - performance.now()) + 5);
         };
-        // Touches on geo-kit's own buttons are presses of the buttons, not map gestures.
-        const onButtons = (e) => !!e.target?.closest?.('.gk-map-controls');
+        const points = (list) => Array.from(list, t => local(t));
         let fingers = 0;
-        let lastTwo = { x: 0, y: 0 };
+        let lastTouch = -Infinity;
         const onStart = (e) => {
-            if (onButtons(e))
+            lastTouch = performance.now();
+            if (within(e, NOT_THE_MAP))
                 return;
             fingers = e.touches.length;
             if (fingers === 1) {
-                const actions = g.down(local(e.touches[0]), performance.now(), adapter.getZoom());
+                const actions = g.down(local(e.touches[0]), performance.now(), adapter.getZoom(), !within(e, OWN_CLICK));
                 // The second tap of a double tap belongs to geo-kit, not to the map's panning.
                 if (actions.some(a => a.type === 'hold')) {
                     e.preventDefault();
@@ -101,17 +132,15 @@ export function attachMapControls(map, options = {}) {
                 }
                 run(actions);
             }
-            else if (fingers === 2) {
-                const [a, b] = [local(e.touches[0]), local(e.touches[1])];
-                lastTwo = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-                run(g.twoFingersDown(performance.now()));
+            else if (fingers >= 2) {
+                run(g.twoFingersDown(performance.now(), points(e.touches)));
             }
         };
         const onMove = (e) => {
-            if (onButtons(e))
+            if (within(e, NOT_THE_MAP))
                 return;
             if (e.touches.length >= 2) {
-                g.twoFingersMoved();
+                g.twoFingersMoved(points(e.touches));
                 return;
             }
             const actions = g.move(local(e.touches[0]));
@@ -122,19 +151,21 @@ export function attachMapControls(map, options = {}) {
             run(actions);
         };
         const onEnd = (e) => {
-            if (onButtons(e))
+            lastTouch = performance.now();
+            if (within(e, NOT_THE_MAP))
                 return;
             const now = performance.now();
             if (fingers >= 2) {
                 if (e.touches.length === 0) {
                     fingers = 0;
-                    run(g.twoFingersUp(now, lastTwo));
+                    const pts = points(e.changedTouches);
+                    const mid = pts.length ? { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length } : { x: 0, y: 0 };
+                    run(g.twoFingersUp(now, mid));
                 }
                 return;
             }
             fingers = e.touches.length;
-            const t = e.changedTouches[0];
-            const actions = g.up(local(t), now);
+            const actions = g.up(local(e.changedTouches[0]), now);
             // Stops the browser's own double-tap zoom and the synthetic mouse clicks after a gesture.
             if (actions.some(a => a.type === 'release')) {
                 e.preventDefault();
@@ -142,42 +173,51 @@ export function attachMapControls(map, options = {}) {
             }
             run(actions);
         };
-        const onCancel = () => { fingers = 0; g.reset(); adapter.setPanning(true); schedule(); };
-        // A mouse: double click zooms in around the pointer; a single click waits like a tap.
+        const onCancel = () => { fingers = 0; run(g.cancel()); };
+        // A mouse: double click zooms in around the pointer (Shift: out); a single click waits like a
+        // tap, longer than a touch, since mouse double clicks are slower; a drag is no click.
         let clickTimer = null;
-        let lastTouch = -Infinity;
-        const onTouchAny = () => { lastTouch = performance.now(); };
+        let mouseDown = null;
+        const onMouseDown = (e) => { mouseDown = local(e); };
         const onClick = (e) => {
-            if (performance.now() - lastTouch < 800 || !options.onTap)
-                return; // a touch's synthetic click
-            if (e.target?.closest?.('.gk-map-controls'))
+            if (performance.now() - lastTouch < 800 || !options.onTap || within(e, NOT_THE_MAP) || within(e, OWN_CLICK))
                 return;
             const at = local(e);
+            if (mouseDown && Math.hypot(at.x - mouseDown.x, at.y - mouseDown.y) > TAP_SLOP_PX)
+                return;
+            if (e.detail > 1) {
+                if (clickTimer) {
+                    clearTimeout(clickTimer);
+                    clickTimer = null;
+                }
+                return;
+            }
             if (clickTimer)
                 clearTimeout(clickTimer);
-            clickTimer = setTimeout(() => { clickTimer = null; options.onTap?.({ point: at, latlng: adapter.pointToLatLng(at) }); }, Math.max(250, options.tapWaitMs ?? 250));
+            clickTimer = setTimeout(() => { clickTimer = null; reportTap(at); }, Math.max(tapWait, 400));
         };
         const onDblClick = (e) => {
-            if (performance.now() - lastTouch < 800)
-                return;
-            if (e.target?.closest?.('.gk-map-controls'))
+            if (performance.now() - lastTouch < 800 || within(e, NOT_THE_MAP))
                 return;
             if (clickTimer) {
                 clearTimeout(clickTimer);
                 clickTimer = null;
             }
             e.preventDefault();
-            const at = local(e);
-            adapter.zoomAround(clamp(Math.round(adapter.getZoom()) + (e.shiftKey ? -1 : 1), adapter.minZoom(), adapter.maxZoom()), at, true);
+            e.stopPropagation();
+            adapter.zoomStep(e.shiftKey ? -1 : 1, local(e));
         };
         const capture = { capture: true, passive: false };
         container.addEventListener('touchstart', onStart, capture);
         container.addEventListener('touchmove', onMove, capture);
         container.addEventListener('touchend', onEnd, capture);
         container.addEventListener('touchcancel', onCancel, capture);
-        container.addEventListener('touchstart', onTouchAny, { capture: true, passive: true });
+        container.addEventListener('mousedown', onMouseDown, true);
         container.addEventListener('click', onClick);
         container.addEventListener('dblclick', onDblClick, true);
+        const blur = () => { if (fingers)
+            onCancel(); };
+        window.addEventListener('blur', blur);
         cleanups.push(adapter.takeOverDoubleTap());
         cleanups.push(() => {
             if (timer)
@@ -188,10 +228,13 @@ export function attachMapControls(map, options = {}) {
             container.removeEventListener('touchmove', onMove, capture);
             container.removeEventListener('touchend', onEnd, capture);
             container.removeEventListener('touchcancel', onCancel, capture);
-            container.removeEventListener('touchstart', onTouchAny, { capture: true });
+            container.removeEventListener('mousedown', onMouseDown, true);
             container.removeEventListener('click', onClick);
             container.removeEventListener('dblclick', onDblClick, true);
-            adapter.setPanning(true);
+            window.removeEventListener('blur', blur);
+            // Only a gesture in progress had taken panning; give it back as it was.
+            if (panningBefore !== null)
+                adapter.setPanning(panningBefore);
         });
     }
     // ---- Buttons (F-036) ----
@@ -205,7 +248,8 @@ export function attachMapControls(map, options = {}) {
         }
         const labels = { ...(LABELS[options.lang ?? 'en'] ?? LABELS.en), ...options.labels };
         const el = document.createElement('div');
-        el.className = `gk-map-controls gk-map-controls--${options.position ?? 'bottom-right'}${options.className ? ' ' + options.className : ''}`;
+        // The tt- classes are the shared base design's names for these buttons (trythis-design F-005).
+        el.className = `gk-map-controls tt-map-controls gk-map-controls--${options.position ?? 'bottom-right'}${options.className ? ' ' + options.className : ''}`;
         el.setAttribute('role', 'group');
         el.setAttribute('aria-label', labels.group);
         for (const [key, value] of Object.entries(options.theme ?? {}))
@@ -214,14 +258,17 @@ export function attachMapControls(map, options = {}) {
         const button = (label, icon, delta) => {
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'gk-map-btn';
+            b.className = 'gk-map-btn tt-map-btn';
             b.setAttribute('aria-label', label);
             b.title = label;
             b.innerHTML = icon;
             b.addEventListener('click', e => {
                 e.stopPropagation();
+                // aria-disabled keeps keyboard focus on the button at the zoom limit.
+                if (b.getAttribute('aria-disabled') === 'true')
+                    return;
                 const r = container.getBoundingClientRect();
-                adapter.zoomAround(clamp(Math.round(adapter.getZoom()) + delta, adapter.minZoom(), adapter.maxZoom()), { x: r.width / 2, y: r.height / 2 }, true);
+                adapter.zoomStep(delta, { x: r.width / 2, y: r.height / 2 });
             });
             // Taps on the buttons never reach the map (no panning, no tap on the map).
             for (const type of ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'dblclick', 'wheel'])
@@ -234,8 +281,8 @@ export function attachMapControls(map, options = {}) {
         container.append(el);
         const update = () => {
             const z = adapter.getZoom();
-            zoomIn.disabled = z >= adapter.maxZoom() - 1e-6;
-            zoomOut.disabled = z <= adapter.minZoom() + 1e-6;
+            zoomIn.setAttribute('aria-disabled', String(z >= adapter.maxZoom() - 1e-6));
+            zoomOut.setAttribute('aria-disabled', String(z <= adapter.minZoom() + 1e-6));
         };
         update();
         cleanups.push(adapter.onZoom(update));
@@ -262,25 +309,60 @@ export function adapterFor(map) {
     throw new Error('geo-kit map controls: not a Leaflet or MapLibre map; pass options.adapter');
 }
 function leafletAdapter(map) {
+    let live = null;
+    let queued = null;
+    const limit = (z) => clamp(z, map.getMinZoom(), map.getMaxZoom());
+    const aroundCenter = (zoom, around) => {
+        // The map centre that keeps the coordinate under `around` in place at `zoom`.
+        const size = map.getSize();
+        const latlng = map.containerPointToLatLng([around.x, around.y]);
+        const offset = map.project(latlng, zoom).subtract([around.x - size.x / 2, around.y - size.y / 2]);
+        return map.unproject(offset, zoom);
+    };
+    const step = (zoom, around) => {
+        if (map._animatingZoom) {
+            // Leaflet drops a zoom asked for during its animation: keep it and apply it after.
+            if (!queued)
+                map.once('zoomend', () => { const q = queued; queued = null; if (q)
+                    step(q.zoom, q.around); });
+            queued = { zoom, around };
+            return;
+        }
+        map.setZoomAround(map.containerPointToLatLng([around.x, around.y]), zoom, { animate: true });
+    };
     return {
         library: 'leaflet',
         container: map.getContainer(),
         getZoom: () => map.getZoom(),
         minZoom: () => map.getMinZoom(),
         maxZoom: () => map.getMaxZoom(),
-        zoomAround(zoom, around, animate) {
-            const latlng = map.containerPointToLatLng([around.x, around.y]);
-            if (animate) {
-                map.setZoomAround(latlng, zoom, { animate: true });
-                return;
+        zoomStep(delta, around) {
+            const base = queued ? queued.zoom : Math.round(map.getZoom());
+            step(limit(base + delta), around);
+        },
+        zoomLive(zoom, around) {
+            // As Leaflet's own pinch zoom does: move the view without resetting it, so tiles stay.
+            if (!live) {
+                map._stop?.();
+                map._moveStart(true, false);
             }
-            // Stepless while the finger moves: Leaflet would round to its zoomSnap otherwise.
-            const snap = map.options.zoomSnap;
-            map.options.zoomSnap = 0;
-            map.setZoomAround(latlng, zoom, { animate: false });
-            map.options.zoomSnap = snap;
+            const center = aroundCenter(zoom, around);
+            live = { center, zoom };
+            map._move(center, zoom, { pinch: true, round: false });
+        },
+        zoomLiveEnd() {
+            const l = live;
+            live = null;
+            if (!l)
+                return;
+            const snapped = limit(Math.round(l.zoom));
+            if (map._zoomAnimated && map.options.zoomAnimation !== false)
+                map._animateZoom(l.center, snapped, true, map.options.zoomSnap);
+            else
+                map._resetView(l.center, snapped);
         },
         pointToLatLng: p => map.containerPointToLatLng([p.x, p.y]),
+        getPanning: () => !!map.dragging?.enabled?.(),
         setPanning(enabled) { if (map.dragging) {
             if (enabled)
                 map.dragging.enable();
@@ -300,18 +382,33 @@ function leafletAdapter(map) {
             control.remove();
             return () => { control.addTo(map); };
         },
-        onZoom(listener) { map.on('zoomend', listener); return () => map.off('zoomend', listener); },
+        onZoom(listener) {
+            map.on('zoomend zoomlevelschange', listener);
+            return () => map.off('zoomend zoomlevelschange', listener);
+        },
     };
 }
 function maplibreAdapter(map) {
+    // A vector map needs no whole levels: steps add up from the last asked-for zoom while animating.
+    let target = null;
+    const limit = (z) => clamp(z, map.getMinZoom(), map.getMaxZoom());
     return {
         library: 'maplibre',
         container: map.getContainer(),
         getZoom: () => map.getZoom(),
         minZoom: () => map.getMinZoom(),
         maxZoom: () => map.getMaxZoom(),
-        zoomAround(zoom, around, animate) { map.zoomTo(zoom, { around: map.unproject([around.x, around.y]), duration: animate ? 250 : 0 }); },
+        zoomStep(delta, around) {
+            const now = performance.now();
+            const base = target && now < target.until ? target.zoom : map.getZoom();
+            const zoom = limit(base + delta);
+            target = { zoom, until: now + 300 };
+            map.zoomTo(zoom, { around: map.unproject([around.x, around.y]), duration: 250 });
+        },
+        zoomLive(zoom, around) { map.zoomTo(zoom, { around: map.unproject([around.x, around.y]), duration: 0 }); },
+        zoomLiveEnd() { },
         pointToLatLng: p => map.unproject([p.x, p.y]),
+        getPanning: () => !!map.dragPan?.isEnabled?.(),
         setPanning(enabled) { if (map.dragPan) {
             if (enabled)
                 map.dragPan.enable();
@@ -319,9 +416,9 @@ function maplibreAdapter(map) {
                 map.dragPan.disable();
         } },
         takeOverDoubleTap() {
-            // MapLibre's double-click zoom also handles double taps; its own tap-and-drag zoom, where
-            // present, is replaced so the two do not both zoom.
-            const handlers = [map.doubleClickZoom, map.tapDragZoom].filter(h => h && typeof h.disable === 'function');
+            // doubleClickZoom also covers double taps; MapLibre's tap-and-drag zoom lives inside
+            // touchZoomRotate (as _tapDragZoom in MapLibre 4), and map.tapDragZoom in other versions.
+            const handlers = [map.doubleClickZoom, map.tapDragZoom, map.touchZoomRotate?._tapDragZoom].filter(h => h && typeof h.disable === 'function');
             const was = handlers.map(h => (typeof h.isEnabled === 'function' ? h.isEnabled() : true));
             handlers.forEach(h => h.disable());
             return () => handlers.forEach((h, i) => { if (was[i])
