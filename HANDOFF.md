@@ -96,7 +96,7 @@ These are the project rules (linked from AGENTS.md).
 
 ## One-time actions
 
-- Pending 2026-12-13 (owner, D-019): Settings → Pages → Custom domain `geo-kit.trythis.one` → Save (the `CNAME` file alone was not taken up within minutes), then tick Enforce HTTPS when the certificate is ready; then a new tester link for https://geo-kit.trythis.one/demo/.
+- Pending 2026-12-13 (owner, D-019): the custom domain works (https://geo-kit.trythis.one/demo/ answers with a valid certificate, the old address redirects); left: tick Enforce HTTPS under Settings → Pages (http still answers without a redirect, and sensors need https), and make a new tester link for https://geo-kit.trythis.one/demo/.
 - Done 2026-11-12: GitHub Pages enabled (owner).
 - Pending 2026-12-07 (owner): a tester link for the test page. On network-kit's admin page (https://nk-admin.trythis.one, from Sweden), *Länkar och meddelanden → Testarlänkar*: game `geo-kit`, page `https://geo-kit.trythis.one/demo/`. Open the link on the phone once; it is kept there. From network-kit 0.23.0 the agent can make links itself (workflow *Playtest link*).
 - Pending 2026-12-07 (owner): add `BadBagel47/network-kit` with write access to the geo-kit session that reads the Playtest reports, so the agent can start network-kit's workflow *Playtest reports*.
