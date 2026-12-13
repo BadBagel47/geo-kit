@@ -6,6 +6,8 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 | ID | Type | Priority | Description | Needs |
 |---|---|---|---|---|
+| F-037 | Feature | High | The map remembers its zoom between visits, by default (owner 2026-12-13); remembering the place (the map's centre) is possible but off by default. Kept in the browser's own storage per map (a project key), restored when controls attach, options `remember: { zoom: true, center: false }` and `storageKey`. Storage on the visitor's device: a zoom level is a display preference with no personal data, but the Swedish rule on storing information on a device (Electronic Communications Act ch. 9 s. 28) still applies to storage that is not strictly needed; a remembered centre can reveal where someone has been. Recommendation recorded with the owner's choice; projects mention it in their privacy text. | Owner's go |
+| F-038 | Feature | High | A "show my position" button among the map buttons (owner 2026-12-13): it moves the map to the player's position and does not change the zoom. Position from GeoKit (`kit`) or a function the project gives; with no position yet it starts or wakes the GPS (F-034) and moves when the first position comes. Off unless the project gives a position source. Drawing the position dot stays the project's (each has its own). | Owner's go; question in the proposal |
 | D-005 | Design | High | Field test the test page outdoors on a real phone: Android (Pixel) in all three modes, and an iPhone if available. Check that the heading matches reality, that there are no jumps when tilting, that the screens are understandable, and that "At target" triggers at the right place. Download a report if something is wrong. | Owner, outdoors with a phone |
 | D-010 | Design | Low | Licence: the repo is public but has no licence file, so nobody else may legally reuse the code. Fine for the owner's own projects. Decide whether to add one (e.g. MIT) or keep it as is. | Owner's choice |
 | D-014 | Design | Medium | Add to the field test D-005: lower and raise the phone fast, turn fast, then aim at a known landmark and note how many seconds the heading needs to settle and how far off it is. noxari's report showed 43° of disagreement between the streams after one fast tilt and several seconds of creeping. | Owner, outdoors with a phone |
@@ -22,27 +24,32 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 ## Proposed runs
 
-Proposal 2026-12-12, after version 0.8.0 (letters refer to this proposal only). Ordered for: what players notice most.
+Proposal 2026-12-12, after version 0.8.0 (letters refer to this proposal only). Ordered for: what the owner asked for the maps, then what players notice most.
 
-- **A** – strong model, medium level – Screens: quick high-impact fixes, with web basics 1.1
+- **A** – strong model, medium level – The map remembers its zoom, and a "my position" button (version 0.10.0)
+  - F-037 – The zoom is remembered between visits by default; the place can be remembered when a project turns it on.
+  - F-038 – A button that moves the map to the player's position without changing the zoom.
+  - Question: remember the zoom by default although it is stored on the visitor's device? Recommendation: yes; it is a display preference with no personal data, and projects mention it in their privacy text. The place stays off by default, as the owner said.
+  - Question: with no position yet, should the button start the GPS and move when it arrives? Recommendation: yes, and say "Söker din position…" meanwhile.
+- **B** – strong model, medium level – Screens: quick high-impact fixes, with web basics 1.1
   - F-026 – Status bar, wording, contrast, button sizes and the iPhone compass screen, plus the pending web basics (pressed state, no blue tap highlight, keyboard-only focus ring, own select arrow).
   - Question: the Swedish and English text changes as listed in the review (A6–A8) and vilse's proposals? Recommendation: yes, they are clearer for families.
   - Question: neutral default texts ("appen", "Fortsätt utan kompass") instead of game words ("spelet", "Spela utan kompass"), since geo-kit is now used by apps that are not games (vilse, gc-pocket-brain)? Recommendation: yes; a game sets `app` to its name anyway.
-- **B** – strong model, medium level – Screens that guide instead of dead-ending – builds on A
+- **C** – strong model, medium level – Screens that guide instead of dead-ending – builds on B
   - F-028 – Approximate location, feedback on Try again, an action on every dead end, in-app browsers.
   - Question: add a screen for in-app browsers (a game link opened inside Messenger, Instagram or Snapchat)? Recommendation: yes, it is a common way family games are shared and location often fails there.
-- **C** – strong model, high level – Accessibility rebuild of the screens – builds on A
+- **D** – strong model, high level – Accessibility rebuild of the screens – builds on B
   - F-029 – Focus, screen readers and large text.
-- **D** – strong model, medium level – Restyling hooks for games – builds on C
+- **E** – strong model, medium level – Restyling hooks for games – builds on D
   - F-030 – Hooks, a slot for the game's art, theme variables, finished presets, an optional automatic dark mode.
-- **E** – strong model, medium level – Polish – builds on A
+- **F** – strong model, medium level – Polish – builds on B
   - F-031 – Waiting, calibration, the "without compass" bar, transitions, skipping the intro for returning players.
   - Question: "This is north" on the calibration screen: an equal second button today, which a child can tap by mistake and offset the compass for the whole session. Recommendation: a small link with an Undo afterwards, still on by default.
-- **F** – standard model, medium level – Test page and developer helpers
+- **G** – standard model, medium level – Test page and developer helpers
   - F-032 – Test page for design work and outdoors, `kit.watchAim()`, a geocache recipe.
-- **G** – strong model, medium level – More field tests, round 2 – after the owner's round 1 outdoors
+- **H** – strong model, medium level – More field tests, round 2 – after the owner's round 1 outdoors
   - D-018 (2)–(4) – iPhone run, GPS walk in difficult places, blocked permissions turned on again.
-- **H** – strong model, medium level – Semi-automatic tests – waits for network-kit 0.23.0 (published with the owner's "Publicera" there)
+- **I** – strong model, medium level – Semi-automatic tests – waits for network-kit 0.23.0 (published with the owner's "Publicera" there)
   - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 
 Waiting for the owner: D-005 with D-014 (field test outdoors, GK-1 to GK-11); D-010 (licence) is the owner's choice. F-021 waits for the owner's phone test of noxari. F-023 phase 2 waits for the field test's figures.
