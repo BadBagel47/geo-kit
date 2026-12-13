@@ -13,8 +13,8 @@
  */
 import { MapGestureRecognizer, TAP_SLOP_PX } from './map-gestures.js';
 const LABELS = {
-    en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', group: 'Map controls', myPosition: 'Show my position', searching: 'Finding your position…' },
-    sv: { zoomIn: 'Zooma in', zoomOut: 'Zooma ut', group: 'Kartans knappar', myPosition: 'Visa min position', searching: 'Söker din position…' },
+    en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', group: 'Map controls', myPosition: 'Show my position', searching: 'Finding your position…', unavailable: 'Your position is not available' },
+    sv: { zoomIn: 'Zooma in', zoomOut: 'Zooma ut', group: 'Kartans knappar', myPosition: 'Visa min position', searching: 'Söker din position…', unavailable: 'Din position är inte tillgänglig' },
 };
 const STYLE_ID = 'gk-map-style';
 /**
@@ -65,8 +65,36 @@ const kebab = (s) => s.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
  * everything and gives the map back its own double-tap zoom and buttons.
  */
 export function attachMapControls(map, options = {}) {
-    const adapter = options.adapter ?? adapterFor(map);
     const cleanups = [];
+    const destroy = () => { while (cleanups.length) {
+        try {
+            cleanups.pop()();
+        }
+        catch { /* keep cleaning */ }
+    } };
+    try {
+        return attach(map, options, cleanups, destroy);
+    }
+    catch (error) {
+        // Never leave a map half-attached: undo what was done, then report.
+        destroy();
+        throw error;
+    }
+}
+/** A browser storage that may be missing or blocked (sandboxed frames, blocked cookies). */
+function storage() {
+    try {
+        return typeof window !== 'undefined' ? window.localStorage : null;
+    }
+    catch {
+        return null;
+    }
+}
+const validZoom = (z) => typeof z === 'number' && Number.isFinite(z) && z >= 0 && z <= 30;
+const validCenter = (c) => !!c && typeof c === 'object' && Number.isFinite(c.lat) && Number.isFinite(c.lng)
+    && Math.abs(c.lat) <= 90 && Math.abs(c.lng) <= 180;
+function attach(map, options, cleanups, destroy) {
+    const adapter = options.adapter ?? adapterFor(map);
     const container = adapter.container;
     if (container.dataset.gkMapControls)
         throw new Error('geo-kit map controls are already attached to this map; destroy() the first ones');
@@ -242,42 +270,67 @@ export function attachMapControls(map, options = {}) {
         });
     }
     // ---- Remembered view (F-037) ----
+    const store = storage();
+    const key = options.storageKey ?? `geo-kit-map:${typeof location !== 'undefined' ? location.pathname : ''}:${container.id || 'map'}`;
     const remember = options.remember === false ? null : { zoom: options.remember?.zoom !== false, center: options.remember?.center === true };
-    if (remember && (remember.zoom || remember.center) && typeof localStorage !== 'undefined') {
-        const key = options.storageKey ?? `geo-kit-map:${typeof location !== 'undefined' ? location.pathname : ''}:${container.id || 'map'}`;
+    if (!remember && store && !options.storageKey) {
+        // Nothing is to be remembered: drop what an earlier version of the page may have kept.
         try {
-            const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
-            const view = {};
-            if (remember.zoom && saved && Number.isFinite(saved.zoom))
-                view.zoom = clamp(saved.zoom, adapter.minZoom(), adapter.maxZoom());
-            if (remember.center && saved?.center && Number.isFinite(saved.center.lat) && Number.isFinite(saved.center.lng))
-                view.center = saved.center;
-            if (view.zoom !== undefined || view.center)
-                adapter.setView(view);
+            store.removeItem(key);
         }
-        catch { /* storage blocked or unreadable: start as the project set it */ }
-        let saveTimer = null;
-        const save = () => {
-            if (saveTimer)
-                clearTimeout(saveTimer);
-            saveTimer = setTimeout(() => {
-                saveTimer = null;
-                const data = {};
-                if (remember.zoom)
-                    data.zoom = Math.round(adapter.getZoom() * 100) / 100;
-                if (remember.center) {
-                    const c = adapter.getCenter();
-                    data.center = { lat: Math.round(c.lat * 1e5) / 1e5, lng: Math.round(c.lng * 1e5) / 1e5 };
-                }
-                try {
-                    localStorage.setItem(key, JSON.stringify(data));
-                }
-                catch { /* storage full or blocked */ }
-            }, 300);
+        catch { /* blocked */ }
+    }
+    if (remember && (remember.zoom || remember.center) && store && adapter.setView && adapter.getCenter) {
+        const setView = adapter.setView.bind(adapter), getCenter = adapter.getCenter.bind(adapter);
+        const restore = () => {
+            try {
+                const saved = JSON.parse(store.getItem(key) ?? 'null');
+                const view = {};
+                if (remember.zoom && saved && validZoom(saved.zoom))
+                    view.zoom = clamp(saved.zoom, adapter.minZoom(), Math.min(adapter.maxZoom(), 30));
+                if (remember.center && saved && validCenter(saved.center))
+                    view.center = saved.center;
+                if (view.zoom !== undefined || view.center)
+                    setView(view);
+                // A place kept earlier is not kept once the project no longer asks for it.
+                if (!remember.center && saved && 'center' in saved)
+                    store.setItem(key, JSON.stringify({ zoom: saved.zoom }));
+            }
+            catch { /* unreadable: start as the project set it */ }
         };
-        cleanups.push(remember.center ? adapter.onMoveEnd(save) : adapter.onZoom(save));
-        cleanups.push(() => { if (saveTimer)
-            clearTimeout(saveTimer); });
+        if (adapter.whenReady)
+            adapter.whenReady(restore);
+        else
+            restore();
+        let saveTimer = null;
+        const write = () => {
+            saveTimer = null;
+            const zoom = adapter.getZoom();
+            const center = remember.center ? getCenter() : null;
+            if (!validZoom(zoom))
+                return; // no view yet: keep what is stored
+            const data = {};
+            if (remember.zoom)
+                data.zoom = Math.round(zoom * 100) / 100;
+            if (remember.center && validCenter(center))
+                data.center = { lat: Math.round(center.lat * 1e5) / 1e5, lng: Math.round(center.lng * 1e5) / 1e5 };
+            try {
+                store.setItem(key, JSON.stringify(data));
+            }
+            catch { /* full or blocked */ }
+        };
+        const save = () => { if (saveTimer)
+            clearTimeout(saveTimer); saveTimer = setTimeout(write, 300); };
+        const flush = () => { if (saveTimer) {
+            clearTimeout(saveTimer);
+            write();
+        } };
+        cleanups.push(remember.center && adapter.onMoveEnd ? adapter.onMoveEnd(save) : adapter.onZoom(save));
+        if (typeof window !== 'undefined') {
+            window.addEventListener('pagehide', flush);
+            cleanups.push(() => window.removeEventListener('pagehide', flush));
+        }
+        cleanups.push(flush);
     }
     // ---- Buttons (F-036) ----
     let element = null;
@@ -319,8 +372,8 @@ export function attachMapControls(map, options = {}) {
         };
         const zoomIn = button(labels.zoomIn, PLUS, 1);
         const zoomOut = button(labels.zoomOut, MINUS, -1);
-        if (options.myPosition)
-            el.append(positionButton(options.myPosition, adapter, labels, options.positionTimeoutMs ?? 30000, cleanups));
+        if (options.myPosition && adapter.panTo)
+            el.append(positionButton(options.myPosition, adapter, labels, options.positionTimeoutMs ?? 30000, options.onPositionUnavailable, cleanups));
         el.append(zoomIn, zoomOut);
         container.append(el);
         const update = () => {
@@ -335,27 +388,39 @@ export function attachMapControls(map, options = {}) {
         cleanups.push(() => el.remove());
         element = el;
     }
-    return { element, destroy() { while (cleanups.length) {
-            try {
-                cleanups.pop()();
-            }
-            catch { /* keep cleaning */ }
-        } } };
+    return { element, destroy };
 }
 /** F-038: the "my position" button. Moves the map, never its zoom. */
-function positionButton(source, adapter, labels, timeoutMs, cleanups) {
+function positionButton(source, adapter, labels, timeoutMs, onUnavailable, cleanups) {
+    const wrap = document.createElement('span');
+    wrap.style.display = 'contents';
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'gk-map-btn tt-map-btn gk-map-btn--position';
+    // A visually hidden status, so screen readers hear "searching" and "not available".
+    const live = document.createElement('span');
+    live.setAttribute('role', 'status');
+    live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+    const say = (text) => { live.textContent = text; };
     const idle = () => { b.setAttribute('aria-label', labels.myPosition); b.title = labels.myPosition; b.removeAttribute('aria-busy'); };
     idle();
     b.innerHTML = LOCATE;
+    const pan = adapter.panTo.bind(adapter);
+    const num = (v) => typeof v === 'number' && Number.isFinite(v);
     const now = () => {
         if (typeof source === 'function') {
-            const p = source();
-            if (!p)
+            let p = null;
+            try {
+                p = source();
+            }
+            catch {
                 return null;
-            return 'lng' in p ? p : { lat: p.lat, lng: p.lon };
+            }
+            if (!p || typeof p !== 'object')
+                return null;
+            const q = p;
+            const lng = num(q.lng) ? q.lng : q.lon;
+            return num(q.lat) && num(lng) ? { lat: q.lat, lng: lng } : null;
         }
         const loc = source.getState().location;
         // Only a position that is being kept up to date counts; a resting or lost GPS is woken first.
@@ -363,43 +428,88 @@ function positionButton(source, adapter, labels, timeoutMs, cleanups) {
             return null;
         return { lat: loc.fix.lat, lng: loc.fix.lon };
     };
+    /** Why no position can come now, or null while one still may. */
+    const unavailable = () => {
+        if (typeof source === 'function')
+            return null;
+        const loc = source.getState().location;
+        if (!loc)
+            return 'none';
+        return ['denied', 'blocked', 'insecure', 'unsupported'].includes(loc.status) ? loc.status : null;
+    };
     let waiting = null;
     const stopWaiting = () => { waiting?.(); waiting = null; idle(); };
+    const giveUp = (reason) => {
+        stopWaiting();
+        say(labels.unavailable);
+        b.title = labels.unavailable;
+        setTimeout(() => { if (!waiting) {
+            b.title = labels.myPosition;
+            say('');
+        } }, 4000);
+        try {
+            onUnavailable?.(reason);
+        }
+        catch (error) {
+            setTimeout(() => { throw error; });
+        }
+    };
     b.addEventListener('click', e => {
         e.stopPropagation();
         const here = now();
         if (here) {
             stopWaiting();
-            adapter.panTo(here);
+            pan(here);
             return;
         }
         if (waiting)
             return;
+        if (typeof source !== 'function') {
+            // Inside the tap, so a browser that still has to ask may ask now.
+            const state = source.getState();
+            const status = state.location?.status;
+            if (status === 'standby' || !status || status === 'off')
+                source.wake?.(); // also ends a standby asked for before start
+            if (state.started === false && source.start)
+                source.start();
+            else if (!status || status === 'off' || status === 'denied')
+                source.retryLocation?.();
+            if (source.getState().location?.status === 'standby')
+                source.wake?.();
+        }
+        const blocked = unavailable();
+        if (blocked) {
+            giveUp(blocked);
+            return;
+        }
         b.setAttribute('aria-busy', 'true');
         b.setAttribute('aria-label', labels.searching);
         b.title = labels.searching;
-        if (typeof source !== 'function') {
-            // Inside the tap, so a browser that still has to ask may ask now.
-            const status = source.getState().location?.status;
-            if (status === 'standby')
-                source.wake?.();
-            else if (!status || status === 'off' || status === 'denied')
-                source.retryLocation?.();
-        }
-        const check = () => { const p = now(); if (p) {
-            stopWaiting();
-            adapter.panTo(p);
-        } };
+        say(labels.searching);
+        const check = () => {
+            const p = now();
+            if (p) {
+                stopWaiting();
+                say('');
+                pan(p);
+                return;
+            }
+            const reason = unavailable();
+            if (reason)
+                giveUp(reason);
+        };
         const unsubscribe = typeof source === 'function' ? () => { } : source.subscribe(check);
         const poll = typeof source === 'function' ? setInterval(check, 500) : null;
-        const timer = setTimeout(stopWaiting, timeoutMs);
+        const wait = Number.isFinite(timeoutMs) ? Math.min(Math.max(0, timeoutMs), 2 ** 31 - 1) : 2 ** 31 - 1;
+        const timer = setTimeout(() => giveUp('timeout'), wait);
         waiting = () => { unsubscribe(); if (poll)
             clearInterval(poll); clearTimeout(timer); };
     });
     for (const type of ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'dblclick', 'wheel'])
         b.addEventListener(type, ev => ev.stopPropagation());
     cleanups.push(() => { waiting?.(); waiting = null; });
-    return b;
+    wrap.append(b, live);
+    return wrap;
 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 /** The adapter for a Leaflet or MapLibre map object. */
@@ -489,13 +599,22 @@ function leafletAdapter(map) {
             map.on('zoomend zoomlevelschange', listener);
             return () => map.off('zoomend zoomlevelschange', listener);
         },
-        getCenter() { const c = map.getCenter(); return { lat: c.lat, lng: c.lng }; },
+        getCenter() { if (!map._loaded)
+            return null; const c = map.getCenter(); return { lat: c.lat, lng: c.lng }; },
         setView({ center, zoom }) {
             const c = center ? [center.lat, center.lng] : map.getCenter();
             map.setView(c, zoom ?? map.getZoom(), { animate: false });
         },
-        panTo(center) { map.panTo([center.lat, center.lng], { animate: true }); },
+        panTo(center) {
+            // A pan during Leaflet's zoom animation is undone when the animation ends: pan after it.
+            const go = () => map.panTo([center.lat, center.lng], { animate: true });
+            if (map._animatingZoom || live || queued)
+                map.once('zoomend', go);
+            else
+                go();
+        },
         onMoveEnd(listener) { map.on('moveend', listener); return () => map.off('moveend', listener); },
+        whenReady(listener) { map.whenReady(listener); },
     };
 }
 function maplibreAdapter(map) {
@@ -538,7 +657,11 @@ function maplibreAdapter(map) {
         onZoom(listener) { map.on('zoomend', listener); return () => map.off('zoomend', listener); },
         getCenter() { const c = map.getCenter(); return { lat: c.lat, lng: c.lng }; },
         setView({ center, zoom }) { map.jumpTo({ ...(center ? { center: [center.lng, center.lat] } : {}), ...(zoom !== undefined ? { zoom } : {}) }); },
-        panTo(center) { map.easeTo({ center: [center.lng, center.lat], duration: 400 }); },
+        panTo(center) {
+            // A running zoom step would be cut by the pan: carry its target zoom into it.
+            const zoom = target && performance.now() < target.until ? { zoom: target.zoom } : {};
+            map.easeTo({ center: [center.lng, center.lat], duration: 400, ...zoom });
+        },
         onMoveEnd(listener) { map.on('moveend', listener); return () => map.off('moveend', listener); },
     };
 }

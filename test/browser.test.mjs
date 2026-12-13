@@ -534,6 +534,44 @@ try {
     await context.close();
   });
 
+  await check('map controls: blocked storage, denied location and a GPS resting before start (F-037, F-038, review)', async () => {
+    const context = await browser.newContext(phone);
+    await context.addInitScript(() => {
+      // Storage blocked, as in a sandboxed frame or with all cookies blocked.
+      Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('blocked', 'SecurityError'); } });
+      const geo = { getCurrentPosition(ok, fail) { setTimeout(() => fail({ code: 1, message: 'denied' }), 200); }, watchPosition(ok, fail) { setTimeout(() => fail({ code: 1, message: 'denied' }), 200); return 1; }, clearWatch() {} };
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, get: () => geo });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(`map review: ${e.message}`));
+    await page.goto(base + 'map.html?lib=leaflet&lang=sv');
+    await page.waitForFunction(() => window.geoKitMap?.controls, null, { timeout: 20000 });
+    assert.equal(await page.getByRole('button', { name: 'Zooma in' }).count(), 1, 'works without storage');
+    const reasons = await page.evaluate(async () => {
+      const { attachMapControls } = await import('../dist/map.js');
+      const { GeoKit } = await import('../dist/index.js');
+      const { map, controls } = window.geoKitMap;
+      controls.destroy();
+      const out = [];
+      const kit = new GeoKit({ heading: false, autoStart: false });
+      const c = attachMapControls(map, { myPosition: kit, lang: 'sv', onPositionUnavailable: r => out.push(r) });
+      document.querySelector('.gk-map-btn--position').click();
+      await new Promise(r => setTimeout(r, 1500));
+      c.destroy();
+      // A GPS the project rested before it ever started: the first press wakes it.
+      const resting = new GeoKit({ heading: false, autoStart: false });
+      resting.standby();
+      const d = attachMapControls(map, { myPosition: resting, remember: false });
+      document.querySelector('.gk-map-btn--position').click();
+      const status = resting.getState().location.status;
+      d.destroy();
+      return { out, status };
+    });
+    assert.deepEqual(reasons.out, ['denied'], 'a denied location ends the wait at once');
+    assert.notEqual(reasons.status, 'standby', 'the first press wakes a GPS rested before start');
+    await context.close();
+  });
+
   await check('report: session trace, stream offset for diagnostics only, no coordinates', async () => {
     const page = await open('mode=aim-pitch&sim=1&north=magnetic');
     await page.getByRole('button', { name: 'Allow and start' }).click();

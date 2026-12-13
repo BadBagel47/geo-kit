@@ -10,7 +10,7 @@ The release workflow uses the section of a version as its release note, so write
 
 ## v0.10.0 – 2026-12-13
 
-New feature. One change in behaviour for projects that use `geo-kit/map`: the map now comes back at its last zoom by default (`remember: false` turns it off).
+New feature. One change in behaviour for projects that use `geo-kit/map`: the map now comes back at its last zoom by default (`remember: false` turns it off). The remembered zoom wins over a first view the project computes (fit to content, a zoom from a link, MapLibre's `hash`); such projects turn it off. Pages that differ only by query string or hash share one remembered view unless the project gives `storageKey`. Custom `MapAdapter`s from 0.9.0 keep working (the new members are optional).
 
 - The map remembers its zoom between visits in the browser, by default; the place only when the project turns it on (`remember: { center: true }`) (F-037).
 - A "my position" button (`myPosition: kit` or a function) that moves the map to the player without changing the zoom, and starts or wakes the GPS when there is no position yet (F-038).

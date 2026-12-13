@@ -6,8 +6,6 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 | ID | Type | Priority | Description | Needs |
 |---|---|---|---|---|
-| F-037 | Feature | High | The map remembers its zoom between visits, by default (owner 2026-12-13); remembering the place (the map's centre) is possible but off by default. Kept in the browser's own storage per map (a project key), restored when controls attach, options `remember: { zoom: true, center: false }` and `storageKey`. Storage on the visitor's device: a zoom level is a display preference with no personal data, but the Swedish rule on storing information on a device (Electronic Communications Act ch. 9 s. 28) still applies to storage that is not strictly needed; a remembered centre can reveal where someone has been. Recommendation recorded with the owner's choice; projects mention it in their privacy text. **Pågår 2026-12-13 (branch claude/zen-lamport-g125d0).** | Owner's go |
-| F-038 | Feature | High | A "show my position" button among the map buttons (owner 2026-12-13): it moves the map to the player's position and does not change the zoom. Position from GeoKit (`kit`) or a function the project gives; with no position yet it starts or wakes the GPS (F-034) and moves when the first position comes. Off unless the project gives a position source. Drawing the position dot stays the project's (each has its own). **Pågår 2026-12-13 (branch claude/zen-lamport-g125d0).** | Owner's go; question in the proposal |
 | D-005 | Design | High | Field test the test page outdoors on a real phone: Android (Pixel) in all three modes, and an iPhone if available. Check that the heading matches reality, that there are no jumps when tilting, that the screens are understandable, and that "At target" triggers at the right place. Download a report if something is wrong. | Owner, outdoors with a phone |
 | D-010 | Design | Low | Licence: the repo is public but has no licence file, so nobody else may legally reuse the code. Fine for the owner's own projects. Decide whether to add one (e.g. MIT) or keep it as is. | Owner's choice |
 | D-014 | Design | Medium | Add to the field test D-005: lower and raise the phone fast, turn fast, then aim at a known landmark and note how many seconds the heading needs to settle and how far off it is. noxari's report showed 43° of disagreement between the streams after one fast tilt and several seconds of creeping. | Owner, outdoors with a phone |
@@ -24,32 +22,27 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 ## Proposed runs
 
-Proposal 2026-12-12, after version 0.8.0 (letters refer to this proposal only). Ordered for: what the owner asked for the maps, then what players notice most.
+Proposal 2026-12-12, after version 0.8.0 (letters refer to this proposal only). Ordered for: what players notice most.
 
-- **A** – strong model, medium level – The map remembers its zoom, and a "my position" button (version 0.10.0)
-  - F-037 – The zoom is remembered between visits by default; the place can be remembered when a project turns it on.
-  - F-038 – A button that moves the map to the player's position without changing the zoom.
-  - Question: remember the zoom by default although it is stored on the visitor's device? Recommendation: yes; it is a display preference with no personal data, and projects mention it in their privacy text. The place stays off by default, as the owner said.
-  - Question: with no position yet, should the button start the GPS and move when it arrives? Recommendation: yes, and say "Söker din position…" meanwhile.
-- **B** – strong model, medium level – Screens: quick high-impact fixes, with web basics 1.1
+- **A** – strong model, medium level – Screens: quick high-impact fixes, with web basics 1.1
   - F-026 – Status bar, wording, contrast, button sizes and the iPhone compass screen, plus the pending web basics (pressed state, no blue tap highlight, keyboard-only focus ring, own select arrow).
   - Question: the Swedish and English text changes as listed in the review (A6–A8) and vilse's proposals? Recommendation: yes, they are clearer for families.
   - Question: neutral default texts ("appen", "Fortsätt utan kompass") instead of game words ("spelet", "Spela utan kompass"), since geo-kit is now used by apps that are not games (vilse, gc-pocket-brain)? Recommendation: yes; a game sets `app` to its name anyway.
-- **C** – strong model, medium level – Screens that guide instead of dead-ending – builds on B
+- **B** – strong model, medium level – Screens that guide instead of dead-ending – builds on A
   - F-028 – Approximate location, feedback on Try again, an action on every dead end, in-app browsers.
   - Question: add a screen for in-app browsers (a game link opened inside Messenger, Instagram or Snapchat)? Recommendation: yes, it is a common way family games are shared and location often fails there.
-- **D** – strong model, high level – Accessibility rebuild of the screens – builds on B
+- **C** – strong model, high level – Accessibility rebuild of the screens – builds on A
   - F-029 – Focus, screen readers and large text.
-- **E** – strong model, medium level – Restyling hooks for games – builds on D
+- **D** – strong model, medium level – Restyling hooks for games – builds on C
   - F-030 – Hooks, a slot for the game's art, theme variables, finished presets, an optional automatic dark mode.
-- **F** – strong model, medium level – Polish – builds on B
+- **E** – strong model, medium level – Polish – builds on A
   - F-031 – Waiting, calibration, the "without compass" bar, transitions, skipping the intro for returning players.
   - Question: "This is north" on the calibration screen: an equal second button today, which a child can tap by mistake and offset the compass for the whole session. Recommendation: a small link with an Undo afterwards, still on by default.
-- **G** – standard model, medium level – Test page and developer helpers
+- **F** – standard model, medium level – Test page and developer helpers
   - F-032 – Test page for design work and outdoors, `kit.watchAim()`, a geocache recipe.
-- **H** – strong model, medium level – More field tests, round 2 – after the owner's round 1 outdoors
+- **G** – strong model, medium level – More field tests, round 2 – after the owner's round 1 outdoors
   - D-018 (2)–(4) – iPhone run, GPS walk in difficult places, blocked permissions turned on again.
-- **I** – strong model, medium level – Semi-automatic tests – waits for network-kit 0.23.0 (published with the owner's "Publicera" there)
+- **H** – strong model, medium level – Semi-automatic tests – waits for network-kit 0.23.0 (published with the owner's "Publicera" there)
   - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 
 Waiting for the owner: D-005 with D-014 (field test outdoors, GK-1 to GK-11); D-010 (licence) is the owner's choice. F-021 waits for the owner's phone test of noxari. F-023 phase 2 waits for the field test's figures.
@@ -59,6 +52,8 @@ Waiting for the owner: D-005 with D-014 (field test outdoors, GK-1 to GK-11); D-
 | ID | Type | Done | Description |
 |---|---|---|---|
 | D-019 | Design | 2026-12-13 | The test page moved to its own address https://geo-kit.trythis.one/demo/ (owner's decision via network-kit Q45), GitHub Pages with a custom domain as trythis-infra recommended (its F-033): DNS-only CNAME by infra, `CNAME` file in geo-kit, Enforce HTTPS by the owner; open to all; the old address redirects. Left for the owner: a new tester link for the new address. |
+| F-037 | Feature | 2026-12-13 | The map remembers its zoom between visits by default, the place only when the project turns it on (owner's "rek"); kept in the browser per page path and map id, applied once the map has a view, validated, never stored before a view, safe with blocked storage, old values removed when turned off. Privacy note in INTEGRATION.md. Version 0.10.0. |
+| F-038 | Feature | 2026-12-13 | "My position" button: moves the map to the player without changing the zoom; starts a not-yet-started GeoKit or wakes a resting GPS inside the tap, says it is searching, stops at once and tells the project when no position can come; pans after a running zoom animation. F-037 and F-038 were reviewed by Fable (six real bugs fixed, among them a crash with blocked storage and a pan ending kilometres short during a zoom animation). Version 0.10.0. |
 | F-035 | Feature | 2026-12-13 | Google Maps gestures for a project's own Leaflet or MapLibre map, in the optional part `geo-kit/map` (owner's decision: in geo-kit, each project chooses it or its own): double tap, double tap-hold-swipe (stepless; Leaflet keeps tiles and snaps, MapLibre does not snap), two-finger tap, mouse double click; `onTap` only once a double tap is ruled out, never on controls, popups, form fields or markers; the library's own double-tap and tap-and-drag zoom handed over; panning given back as the project had it. From vilse F-041. Reviewed by Fable (ten real bugs fixed, among them tiles reloading during the one-handed zoom, taps on buttons inside the map, MapLibre's own tap-and-drag zoom still on, mouse drags reported as taps). Test page `demo/map.html`. Version 0.9.0. |
 | F-036 | Feature | 2026-12-13 | Zoom in and out buttons for a project's own map (bottom right by default, 48 px, keyboard and screen reader friendly, en/sv labels), looks from `--gk-map-*` variables, then trythis-design's preliminary `--tt-map-btn-*` names and `.tt-map-*` classes (its F-005), then geo-kit's defaults; Leaflet's own zoom buttons hidden while they show. Version 0.9.0. |
 | B-010 | Bug | 2026-12-12 | The permission card flashed at almost every start (reported by vilse): `start()` now goes straight to searching when location is already allowed, a late Permissions answer ends "requesting", and the card shows only after 300 ms while the screen before it stays (nothing counts as playable meanwhile). Softer wording (owner): "Hämtar din plats" / "Getting your location", and its own text when only the compass is asked for. Where the Permissions API is missing (older Safari) the card can still show after 300 ms. Version 0.8.0. |

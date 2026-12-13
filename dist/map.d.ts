@@ -36,17 +36,19 @@ export type MapAdapter = {
     hideOwnZoomButtons(): () => void;
     /** Call `listener` after every zoom change (and when the zoom limits change); returns a function that stops it. */
     onZoom(listener: () => void): () => void;
-    /** The map's centre as { lat, lng }. */
-    getCenter(): LatLng;
+    /** The map's centre as { lat, lng }, or null before the map has a view. */
+    getCenter?(): LatLng | null;
     /** Jump to this centre and/or zoom, without animation (restoring a remembered view). */
-    setView(view: {
+    setView?(view: {
         center?: LatLng;
         zoom?: number;
     }): void;
     /** Move to this centre, animated, keeping the zoom. */
-    panTo(center: LatLng): void;
+    panTo?(center: LatLng): void;
     /** Call `listener` after every move or zoom; returns a function that stops it. */
-    onMoveEnd(listener: () => void): () => void;
+    onMoveEnd?(listener: () => void): () => void;
+    /** Call `listener` once the map has its first view (at once if it has one). */
+    whenReady?(listener: () => void): void;
 };
 export type LatLng = {
     lat: number;
@@ -71,6 +73,7 @@ export type PositionSource = {
     subscribe(listener: () => void): () => void;
     wake?(): void;
     retryLocation?(): void;
+    start?(): void;
 } | (() => LatLng | {
     lat: number;
     lon: number;
@@ -135,6 +138,12 @@ export type MapControlsOptions = {
     myPosition?: PositionSource;
     /** How long the button waits for a first position before giving up, in ms. Default 30000. */
     positionTimeoutMs?: number;
+    /**
+     * Called when the button cannot get a position: 'denied', 'blocked', 'insecure', 'unsupported',
+     * 'none' (no GPS in the source) or 'timeout'. The button says so briefly; a project may show
+     * geo-kit's screen for it.
+     */
+    onPositionUnavailable?: (reason: string) => void;
 };
 export type MapControls = {
     /** The buttons' container, or null without buttons. */
@@ -147,6 +156,7 @@ type Labels = {
     group: string;
     myPosition: string;
     searching: string;
+    unavailable: string;
 };
 /**
  * The buttons' CSS. Every value is a variable: geo-kit's own `--gk-map-*` (set them with `theme`,
