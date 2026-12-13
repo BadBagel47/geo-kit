@@ -1,10 +1,11 @@
 // Map controls test page (F-035, F-036): the project's own map plus geo-kit's gestures and buttons.
 import { attachMapControls } from '../dist/map.js';
 import { VERSION } from '../dist/version.js';
+import { GeoKit } from '../dist/index.js';
 
 document.getElementById('version').textContent = 'v' + VERSION;
 const params = new URLSearchParams(location.search);
-const setup = { lib: params.get('lib') ?? 'leaflet', pos: params.get('pos') ?? 'bottom-right', look: params.get('look') ?? 'default', lang: params.get('lang') ?? 'en' };
+const setup = { lib: params.get('lib') ?? 'leaflet', pos: params.get('pos') ?? 'bottom-right', look: params.get('look') ?? 'default', remember: params.get('remember') ?? 'zoom', lang: params.get('lang') ?? 'en' };
 const form = document.getElementById('setup');
 for (const [k, v] of Object.entries(setup)) form[k].value = v;
 form.addEventListener('change', () => { location.search = new URLSearchParams(Object.fromEntries([...new FormData(form)])).toString(); });
@@ -45,11 +46,15 @@ if (lib === 'leaflet') {
 state.zoom = map.getZoom(); render();
 
 const dark = { background: '#161a20', foreground: '#eef1f5', border: 'rgba(255,255,255,.16)', pressed: '#262d36', focus: '#5b9dff' };
+// The "my position" button gets the position from a GeoKit; its GPS starts on the first press.
+const kit = new GeoKit({ heading: false, autoStart: false });
 const controls = attachMapControls(map, {
+  myPosition: kit,
+  remember: setup.remember === 'none' ? false : { zoom: true, center: setup.remember === 'center' },
   buttons: setup.pos !== 'none',
   position: setup.pos === 'none' ? undefined : setup.pos,
   lang: setup.lang,
   theme: setup.look === 'dark' ? dark : undefined,
   onTap: () => { state.taps++; state.tap = 'last at ' + new Date().toLocaleTimeString(); render(); },
 });
-window.geoKitMap = { map, controls, lib };
+window.geoKitMap = { map, controls, lib, kit };

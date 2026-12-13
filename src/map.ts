@@ -38,7 +38,31 @@ export type MapAdapter = {
   hideOwnZoomButtons(): () => void;
   /** Call `listener` after every zoom change (and when the zoom limits change); returns a function that stops it. */
   onZoom(listener: () => void): () => void;
+  /** The map's centre as { lat, lng }. */
+  getCenter(): LatLng;
+  /** Jump to this centre and/or zoom, without animation (restoring a remembered view). */
+  setView(view: { center?: LatLng; zoom?: number }): void;
+  /** Move to this centre, animated, keeping the zoom. */
+  panTo(center: LatLng): void;
+  /** Call `listener` after every move or zoom; returns a function that stops it. */
+  onMoveEnd(listener: () => void): () => void;
 };
+
+export type LatLng = { lat: number; lng: number };
+
+/**
+ * Where the "my position" button gets the position: a GeoKit (its GPS is started or woken when
+ * needed), or a function that returns the position now or null. Typed by shape, so importing
+ * `geo-kit/map` does not load the rest of geo-kit.
+ */
+export type PositionSource =
+  | {
+    getState(): { location: { status: string; fix: { lat: number; lon: number; timestamp: number } | null } | null };
+    subscribe(listener: () => void): () => void;
+    wake?(): void;
+    retryLocation?(): void;
+  }
+  | (() => LatLng | { lat: number; lon: number } | null);
 
 export type MapTheme = {
   /** Button size (a CSS length). Default 48px: a comfortable target outdoors. */
@@ -64,12 +88,29 @@ export type MapControlsOptions = {
   hideLibraryZoomButtons?: boolean;
   /** "en" (default) or "sv", for the buttons' labels; or give `labels`. */
   lang?: string;
-  labels?: Partial<{ zoomIn: string; zoomOut: string; group: string }>;
+  labels?: Partial<Labels>;
   theme?: Partial<MapTheme>;
   /** Extra class on the buttons' container, for project CSS. */
   className?: string;
   /** For a library geo-kit does not know, or to change how one is driven. */
   adapter?: MapAdapter;
+  /**
+   * Remember the map between visits, in this browser (F-037). Default `{ zoom: true, center: false }`:
+   * the zoom level is restored, the place only when `center` is true (it can show where someone
+   * has been). `false` remembers nothing. Attach after setting the map's first view: what is
+   * remembered wins.
+   */
+  remember?: false | { zoom?: boolean; center?: boolean };
+  /** Storage key for what is remembered. Default: per page path and map element id. */
+  storageKey?: string;
+  /**
+   * F-038: show a "my position" button that moves the map to the player's position without
+   * changing the zoom. With no position yet, it starts or wakes the GPS (a GeoKit) and moves
+   * when the first position comes. No button without a source.
+   */
+  myPosition?: PositionSource;
+  /** How long the button waits for a first position before giving up, in ms. Default 30000. */
+  positionTimeoutMs?: number;
 };
 
 export type MapControls = {
@@ -78,9 +119,10 @@ export type MapControls = {
   destroy(): void;
 };
 
-const LABELS: Record<string, { zoomIn: string; zoomOut: string; group: string }> = {
-  en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', group: 'Map zoom' },
-  sv: { zoomIn: 'Zooma in', zoomOut: 'Zooma ut', group: 'Kartans zoom' },
+type Labels = { zoomIn: string; zoomOut: string; group: string; myPosition: string; searching: string };
+const LABELS: Record<string, Labels> = {
+  en: { zoomIn: 'Zoom in', zoomOut: 'Zoom out', group: 'Map controls', myPosition: 'Show my position', searching: 'Finding your position…' },
+  sv: { zoomIn: 'Zooma in', zoomOut: 'Zooma ut', group: 'Kartans knappar', myPosition: 'Visa min position', searching: 'Söker din position…' },
 };
 
 const STYLE_ID = 'gk-map-style';
@@ -111,6 +153,9 @@ color:var(--_fg);background:var(--_bg);cursor:pointer;touch-action:manipulation;
 .gk-map-btn:active{background:var(--_pr)}
 .gk-map-btn:focus-visible{outline:3px solid var(--_fo);outline-offset:-3px}
 .gk-map-btn[aria-disabled=true]{opacity:.4;cursor:default}
+.gk-map-btn[aria-busy=true] svg{animation:gk-map-pulse 1s ease-in-out infinite}
+@keyframes gk-map-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.gk-map-btn[aria-busy=true] svg{animation:none;opacity:.6}}
 @media (hover:hover){.gk-map-btn:not([aria-disabled=true]):hover{background:var(--_pr)}}
 @media (forced-colors:active){.gk-map-btn{border:1px solid ButtonText}}
 `;
@@ -122,6 +167,7 @@ const OWN_CLICK = '.leaflet-marker-icon,.leaflet-interactive,.maplibregl-marker,
 const within = (e: Event, selector: string) => !!(e.target as Element | null)?.closest?.(selector);
 
 const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
+const LOCATE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>';
 const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg>';
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
@@ -255,6 +301,32 @@ export function attachMapControls(map: unknown, options: MapControlsOptions = {}
     });
   }
 
+  // ---- Remembered view (F-037) ----
+  const remember = options.remember === false ? null : { zoom: options.remember?.zoom !== false, center: options.remember?.center === true };
+  if (remember && (remember.zoom || remember.center) && typeof localStorage !== 'undefined') {
+    const key = options.storageKey ?? `geo-kit-map:${typeof location !== 'undefined' ? location.pathname : ''}:${container.id || 'map'}`;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { zoom?: number; center?: LatLng } | null;
+      const view: { center?: LatLng; zoom?: number } = {};
+      if (remember.zoom && saved && Number.isFinite(saved.zoom)) view.zoom = clamp(saved.zoom!, adapter.minZoom(), adapter.maxZoom());
+      if (remember.center && saved?.center && Number.isFinite(saved.center.lat) && Number.isFinite(saved.center.lng)) view.center = saved.center;
+      if (view.zoom !== undefined || view.center) adapter.setView(view);
+    } catch { /* storage blocked or unreadable: start as the project set it */ }
+    let saveTimer: ReturnType<typeof setTimeout> | null = null;
+    const save = () => {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        saveTimer = null;
+        const data: { zoom?: number; center?: LatLng } = {};
+        if (remember.zoom) data.zoom = Math.round(adapter.getZoom() * 100) / 100;
+        if (remember.center) { const c = adapter.getCenter(); data.center = { lat: Math.round(c.lat * 1e5) / 1e5, lng: Math.round(c.lng * 1e5) / 1e5 }; }
+        try { localStorage.setItem(key, JSON.stringify(data)); } catch { /* storage full or blocked */ }
+      }, 300);
+    };
+    cleanups.push(remember.center ? adapter.onMoveEnd(save) : adapter.onZoom(save));
+    cleanups.push(() => { if (saveTimer) clearTimeout(saveTimer); });
+  }
+
   // ---- Buttons (F-036) ----
   let element: HTMLElement | null = null;
   if (options.buttons !== false && typeof document !== 'undefined') {
@@ -286,6 +358,7 @@ export function attachMapControls(map: unknown, options: MapControlsOptions = {}
     };
     const zoomIn = button(labels.zoomIn, PLUS, 1);
     const zoomOut = button(labels.zoomOut, MINUS, -1);
+    if (options.myPosition) el.append(positionButton(options.myPosition, adapter, labels, options.positionTimeoutMs ?? 30000, cleanups));
     el.append(zoomIn, zoomOut);
     container.append(el);
     const update = () => {
@@ -301,6 +374,48 @@ export function attachMapControls(map: unknown, options: MapControlsOptions = {}
   }
 
   return { element, destroy() { while (cleanups.length) { try { cleanups.pop()!(); } catch { /* keep cleaning */ } } } };
+}
+
+/** F-038: the "my position" button. Moves the map, never its zoom. */
+function positionButton(source: PositionSource, adapter: MapAdapter, labels: Labels, timeoutMs: number, cleanups: (() => void)[]): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'gk-map-btn tt-map-btn gk-map-btn--position';
+  const idle = () => { b.setAttribute('aria-label', labels.myPosition); b.title = labels.myPosition; b.removeAttribute('aria-busy'); };
+  idle();
+  b.innerHTML = LOCATE;
+  const now = (): LatLng | null => {
+    if (typeof source === 'function') {
+      const p = source();
+      if (!p) return null;
+      return 'lng' in p ? p : { lat: p.lat, lng: p.lon };
+    }
+    const loc = source.getState().location;
+    // Only a position that is being kept up to date counts; a resting or lost GPS is woken first.
+    if (!loc?.fix || !['ok', 'weak'].includes(loc.status)) return null;
+    return { lat: loc.fix.lat, lng: loc.fix.lon };
+  };
+  let waiting: (() => void) | null = null;
+  const stopWaiting = () => { waiting?.(); waiting = null; idle(); };
+  b.addEventListener('click', e => {
+    e.stopPropagation();
+    const here = now();
+    if (here) { stopWaiting(); adapter.panTo(here); return; }
+    if (waiting) return;
+    b.setAttribute('aria-busy', 'true'); b.setAttribute('aria-label', labels.searching); b.title = labels.searching;
+    if (typeof source !== 'function') {
+      // Inside the tap, so a browser that still has to ask may ask now.
+      const status = source.getState().location?.status;
+      if (status === 'standby') source.wake?.(); else if (!status || status === 'off' || status === 'denied') source.retryLocation?.();
+    }
+    const check = () => { const p = now(); if (p) { stopWaiting(); adapter.panTo(p); } };
+    const unsubscribe = typeof source === 'function' ? () => {} : source.subscribe(check);
+    const poll = typeof source === 'function' ? setInterval(check, 500) : null;
+    const timer = setTimeout(stopWaiting, timeoutMs);
+    waiting = () => { unsubscribe(); if (poll) clearInterval(poll); clearTimeout(timer); };
+  });
+  for (const type of ['touchstart', 'touchend', 'pointerdown', 'mousedown', 'dblclick', 'wheel']) b.addEventListener(type, ev => ev.stopPropagation());
+  cleanups.push(() => { waiting?.(); waiting = null; });
+  return b;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -378,6 +493,13 @@ function leafletAdapter(map: AnyMap): MapAdapter {
       map.on('zoomend zoomlevelschange', listener);
       return () => map.off('zoomend zoomlevelschange', listener);
     },
+    getCenter() { const c = map.getCenter(); return { lat: c.lat, lng: c.lng }; },
+    setView({ center, zoom }) {
+      const c = center ? [center.lat, center.lng] : map.getCenter();
+      map.setView(c, zoom ?? map.getZoom(), { animate: false });
+    },
+    panTo(center) { map.panTo([center.lat, center.lng], { animate: true }); },
+    onMoveEnd(listener) { map.on('moveend', listener); return () => map.off('moveend', listener); },
   };
 }
 
@@ -413,6 +535,10 @@ function maplibreAdapter(map: AnyMap): MapAdapter {
     },
     hideOwnZoomButtons: () => () => {}, // MapLibre shows none unless the project adds a NavigationControl.
     onZoom(listener) { map.on('zoomend', listener); return () => map.off('zoomend', listener); },
+    getCenter() { const c = map.getCenter(); return { lat: c.lat, lng: c.lng }; },
+    setView({ center, zoom }) { map.jumpTo({ ...(center ? { center: [center.lng, center.lat] } : {}), ...(zoom !== undefined ? { zoom } : {}) }); },
+    panTo(center) { map.easeTo({ center: [center.lng, center.lat], duration: 400 }); },
+    onMoveEnd(listener) { map.on('moveend', listener); return () => map.off('moveend', listener); },
   };
 }
 

@@ -30,6 +30,9 @@
       <label>Look
         <select name="look"><option value="default">Default</option><option value="dark">Dark (a project's own look)</option></select>
       </label>
+      <label>Remember between visits
+        <select name="remember"><option value="zoom">Zoom (default)</option><option value="center">Zoom and place</option><option value="none">Nothing</option></select>
+      </label>
       <label>Language
         <select name="lang"><option value="en">English</option><option value="sv">Svenska</option></select>
       </label>
@@ -39,7 +42,7 @@
     <h2 id="map-title">Map</h2>
     <div class="map" id="map"></div>
     <dl class="readout" id="readout" style="margin-top:12px"></dl>
-    <p class="hint">A single tap is reported only when it is not the start of a double tap, so a project can use it to pick a place.</p>
+    <p class="hint">A single tap is reported only when it is not the start of a double tap, so a project can use it to pick a place. The position button moves the map to you without changing the zoom; the zoom (and, if chosen, the place) is remembered in this browser.</p>
   </section>
   <script type="module" src="map-demo.js"></script>
 </body>

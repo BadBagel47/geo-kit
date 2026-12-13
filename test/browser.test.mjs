@@ -492,6 +492,48 @@ try {
     await context.close();
   });
 
+  await check('map remembers its zoom, not its place; "my position" moves without zooming (F-037, F-038)', async () => {
+    const context = await browser.newContext(phone);
+    await context.addInitScript(() => {
+      // A fake GPS about 3 km north-east of the demo's start view.
+      const fix = () => ({ coords: { latitude: 59.88, longitude: 17.68, accuracy: 6, speed: 0, heading: null, altitude: null }, timestamp: Date.now() });
+      const geo = { getCurrentPosition(ok) { setTimeout(() => ok(fix()), 400); }, watchPosition(ok) { const id = setInterval(() => ok(fix()), 1000); setTimeout(() => ok(fix()), 400); return id; }, clearWatch(id) { clearInterval(id); } };
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, get: () => geo });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(`map memory: ${e.message}`));
+    await page.goto(base + 'map.html?lib=leaflet&lang=sv');
+    await page.waitForFunction(() => window.geoKitMap?.map, null, { timeout: 20000 });
+    const view = () => page.evaluate(() => { const m = window.geoKitMap.map, c = m.getCenter(); return { zoom: m.getZoom(), lat: c.lat, lng: c.lng }; });
+    assert.equal((await view()).zoom, 13);
+    await page.getByRole('button', { name: 'Zooma in' }).click();
+    await page.waitForFunction(() => window.geoKitMap.map.getZoom() === 14);
+    // No position yet: the button starts the GPS, says it is searching, then moves the map.
+    await page.getByRole('button', { name: 'Visa min position' }).click();
+    assert.equal(await page.locator('.gk-map-btn--position').getAttribute('aria-busy'), 'true');
+    await page.waitForFunction(() => Math.abs(window.geoKitMap.map.getCenter().lat - 59.88) < 0.001, null, { timeout: 8000 });
+    const moved = await view();
+    assert.equal(moved.zoom, 14, 'the zoom is unchanged');
+    assert.equal(await page.locator('.gk-map-btn--position').getAttribute('aria-busy'), null);
+    await page.waitForTimeout(600);
+    // The next visit starts at the remembered zoom, but at the project's own place.
+    await page.reload();
+    await page.waitForFunction(() => window.geoKitMap?.map, null, { timeout: 20000 });
+    const again = await view();
+    assert.equal(again.zoom, 14, 'the zoom is remembered');
+    assert.ok(Math.abs(again.lat - 59.8586) < 0.001, 'the place is not remembered by default');
+    // With the place turned on, it is remembered too.
+    await page.goto(base + 'map.html?lib=leaflet&lang=sv&remember=center');
+    await page.waitForFunction(() => window.geoKitMap?.map, null, { timeout: 20000 });
+    await page.getByRole('button', { name: 'Visa min position' }).click();
+    await page.waitForFunction(() => Math.abs(window.geoKitMap.map.getCenter().lat - 59.88) < 0.001, null, { timeout: 8000 });
+    await page.waitForTimeout(600);
+    await page.reload();
+    await page.waitForFunction(() => window.geoKitMap?.map, null, { timeout: 20000 });
+    assert.ok(Math.abs((await view()).lat - 59.88) < 0.001, 'the place is remembered when turned on');
+    await context.close();
+  });
+
   await check('report: session trace, stream offset for diagnostics only, no coordinates', async () => {
     const page = await open('mode=aim-pitch&sim=1&north=magnetic');
     await page.getByRole('button', { name: 'Allow and start' }).click();

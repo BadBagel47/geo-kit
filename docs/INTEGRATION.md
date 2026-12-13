@@ -42,7 +42,7 @@ How geo-kit spots a device without GPS: a computer is recognised directly; on ph
 **Projects with npm (Vite, React…).** Use a tag so the project never changes by surprise:
 
 ```sh
-npm install github:BadBagel47/geo-kit#v0.9.0
+npm install github:BadBagel47/geo-kit#v0.10.0
 ```
 
 ```js
@@ -52,7 +52,7 @@ import { GeoKit, mountGeoKitUI } from 'geo-kit';
 **Projects without a build step** (plain HTML/JS):
 
 ```js
-import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.9.0/dist/index.js';
+import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/index.js';
 ```
 
 **Projects that must not load code from another site** (a strict Content Security Policy, an app that works offline): keep a copy of geo-kit in the project. From a geo-kit checkout at the wanted tag:
@@ -197,6 +197,9 @@ The rule (owner's decision 2026-12-09, D-017): **a project takes only the featur
 | Texts in English and Swedish | The wording of the ready-made screens | English | `lang`, and `texts` to replace any of them |
 | Map gestures (F-035) | Google Maps zoom on the project's own Leaflet or MapLibre map | Not loaded | Do not import `geo-kit/map`, or `gestures: false` |
 | Map buttons (F-036) | Zoom in and out buttons on the project's own map | Not loaded | Do not import `geo-kit/map`, or `buttons: false` |
+| Remembered map zoom (F-037) | The map comes back at its last zoom | On with `geo-kit/map` | `remember: false` |
+| Remembered map place (F-037) | The map comes back at its last place | Off | Leave `remember.center` out |
+| "My position" button (F-038) | Moves the map to the player, keeping the zoom | Off | Leave `myPosition` out |
 
 For agents changing geo-kit: a new feature follows the same rule. It gets an option or its own export, it is off by default when players would see it, it gets a row here, and its default must not change what existing projects show.
 
@@ -220,5 +223,7 @@ const controls = attachMapControls(map, {
 - **Panning** that the project turned off stays off: a gesture gives it back exactly as it found it. Attach once per map, and call `destroy()` before `map.remove()`.
 - **Buttons (F-036)**: zoom in and out, bottom right by default (`position`: `'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'`), 48 px, with a pressed state, keyboard focus ring and labels for screen readers; they turn grey at the map's min and max zoom. Leaflet's own zoom buttons are hidden while they show (`hideLibraryZoomButtons: false` keeps them). `buttons: false` for gestures only, `gestures: false` for buttons only.
 - **Look**: CSS variables `--gk-map-*` (size, background, foreground, border, pressed, focus, radius, shadow, gap, inset, inset-bottom, z), set with `theme: { background: '#161a20', foreground: '#eef1f5' }`, on any ancestor (e.g. `:root`), or with the project's own CSS on `.gk-map-controls` and `.gk-map-btn` (project CSS wins). The buttons also carry the shared base design's classes `.tt-map-controls` / `.tt-map-btn` and read its variables `--tt-map-btn-*` and `--tt-map-offset` (trythis-design F-005, preliminary names) when geo-kit's own are not set. The defaults match geo-kit's screens; when the shared base design (trythis-design) has map buttons, its look becomes the default (owner's decision 2026-12-13).
+- **Remembered view (F-037)**: by default the map comes back at the zoom it had last time in this browser; the place too only with `remember: { zoom: true, center: true }`; `remember: false` remembers nothing. Kept in `localStorage` under one key per page and map element (`storageKey` to choose it). Attach after setting the map's first view: what is remembered wins. **Privacy**: this is storage on the visitor's device. A zoom level is a display preference with no personal data; a remembered place can show where someone has been, which is why it is off by default. Mention the storage in the project's privacy text (the Swedish rule on storing information on a device, Electronic Communications Act ch. 9 s. 28, and GDPR for a place; see PTS and IMY, and get legal advice when unsure).
+- **"My position" button (F-038)**: `myPosition: kit` (a GeoKit) or `myPosition: () => ({ lat, lng })` adds a button above the zoom buttons that moves the map to the player's position and never changes the zoom. With no position yet (or a resting GPS) it starts or wakes the GPS, shows "Söker din position…" / "Finding your position…" and moves when the first position comes (gives up after `positionTimeoutMs`, 30 s). Drawing the position dot stays the project's own.
 - **Another library**: pass `adapter` (the `MapAdapter` type lists the few calls needed).
 - The test page has a map page for trying it: https://geo-kit.trythis.one/demo/map.html (Leaflet or MapLibre).
