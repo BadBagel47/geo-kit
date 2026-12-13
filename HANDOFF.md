@@ -38,6 +38,7 @@ Shown to the owner 2026-12-06, not yet approved:
 
 - **Playtest on the test page (2026-12-07, F-017, owner's "rek"):** the test list is in Swedish, like network-kit's panel. **Changed 2026-12-13 (owner, network-kit Q45, "rek"):** the test page moves to its own address under trythis.one, so its tester link does not share storage with other pages on badbagel47.github.io; the address is added from trythis-infra (DNS only, so not behind the Sweden-only rule; trythis-infra's recommendation). Name and hosting: D-019.
 
+- **Map controls in geo-kit (2026-12-13, owner):** map gestures (F-035) and standard map buttons (F-036) live in geo-kit as a separate, optional part, loaded only by projects that import it; each project chooses geo-kit's map controls or its own. The buttons use geo-kit's default theme and can be restyled by the project like the screens. geo-kit still draws no maps (the projects keep their map library).
 - **GPS standby (2026-12-12, F-034, owner's "rek"):** automatic standby while the page is hidden and after a time without use are options, off by default, so games that need a running GPS are unchanged.
 - **Softer wording for the permission card (2026-12-12, owner):** "Svara på frågan" sounds aggressive and is replaced (with B-010). Proposed: "Hämtar din plats" / "Om webbläsaren frågar om din plats, tryck på Tillåt." and "Getting your location" / "If your browser asks for your location, tap Allow." (vilse's wording, with "på"), unless the owner chooses other words.
 - **Talking to other sessions (2026-12-10, owner's decision):** geo-kit's agent may answer other sessions of the owner when they ask, and may ask other sessions for information it needs. Changes in another repository are still made only by that repository's own session.
@@ -66,7 +67,7 @@ The design draws on the owner's three projects (analysis 2026-11-11): wacka (GPS
 - One proven way to get GPS position and phone direction in the owner's location-based web games, so new projects stop solving it from scratch.
 - Clear, friendly screens that explain permissions and problems to players, easy to restyle per project.
 - Works in any project: plain JS, Vite, React. No runtime dependencies.
-- Not a goal: maps, routing, game rules, or protecting game coordinates (each project decides that, per the global rules on project-sensitive information).
+- Not a goal: drawing maps (geo-kit only offers optional map gestures and buttons for a project's own map, F-035, F-036), routing, game rules, or protecting game coordinates (each project decides that, per the global rules on project-sensitive information).
 
 ## Way of working
 
