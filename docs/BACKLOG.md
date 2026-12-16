@@ -6,7 +6,7 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 | ID | Type | Priority | Description | Needs |
 |---|---|---|---|---|
-| D-044 | Design | Medium | **Förslag (owner's idea 2026-12-16), not yet approved.** A separate path-mapping tool, its own project built on geo-kit (GPS track, compass direction for photos) and network-kit (Playtest pictures and reports to the agent), instead of being built into a game or a kit. Purpose: record paths that are missing or wrong in the map, first for wacka's park (wacka D-044, outdated walking map; would cover wacka F-056, the field marking button). Sketch: start recording, walk the missing path (ideally 2–3 times, GPS under trees is ±5–10 m), mark junctions, path ends and surface with a tap, take photos where it helps; the agent merges the recordings into one set of paths, joins them at junctions, compares with OpenStreetMap and lists what is missing. Recommended outcome: the owner adds the paths to OpenStreetMap (own GPS survey is an allowed source; the agent prepares a GPS trace to load in the OSM editor), then wacka re-imports, so the game keeps one source and everyone gains. Video is not needed for the geometry (GPS gives it); photos give surface and obstacles. Privacy: the track is the owner's own location and photos may show people, so recordings go only to the owner's private reports, never into a public repository. Needs: the owner's go-ahead, a new repository created by the owner (the agent may not create repositories), answers to the questions in the chat. | Owner's go-ahead and a new repository |
+| D-044 | Design | Medium | **Moved to the owner's ideas repository 2026-12-16** (owner: the material is stored there; mainly to improve wacka, may or may not happen): idea *Stigkartläggning* in `BadBagel47/ideas` (`ideas/path-mapper.md`). A separate path-mapping tool built on geo-kit and network-kit, to record paths missing from wacka's park map (wacka D-044). Nothing to do in geo-kit unless the idea is taken up. | Parkerad (2026-12-16): lives in the ideas repository |
 | D-005 | Design | High | Field test the test page outdoors on a real phone: Android (Pixel) in all three modes, and an iPhone if available. Check that the heading matches reality, that there are no jumps when tilting, that the screens are understandable, and that "At target" triggers at the right place. Download a report if something is wrong. | Owner, outdoors with a phone |
 | D-010 | Design | Low | Licence: the repo is public but has no licence file, so nobody else may legally reuse the code. Fine for the owner's own projects. Decide whether to add one (e.g. MIT) or keep it as is. | Owner's choice |
 | D-014 | Design | Medium | Add to the field test D-005: lower and raise the phone fast, turn fast, then aim at a known landmark and note how many seconds the heading needs to settle and how far off it is. noxari's report showed 43° of disagreement between the streams after one fast tilt and several seconds of creeping. | Owner, outdoors with a phone |
@@ -47,6 +47,8 @@ Proposal 2026-12-12, after version 0.8.0 (letters refer to this proposal only). 
   - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 
 Waiting for the owner: D-005 with D-014 (field test outdoors, GK-1 to GK-11); D-010 (licence) is the owner's choice. F-021 waits for the owner's phone test of noxari. F-023 phase 2 waits for the field test's figures.
+
+Parked: D-044 (path-mapping tool), moved to the owner's ideas repository.
 
 ## Done
 

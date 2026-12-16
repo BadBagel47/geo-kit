@@ -148,7 +148,7 @@ These are the project rules (linked from AGENTS.md).
 
 ## Latest entries
 
-- 2026-12-16 – D-044 proposed (owner's idea): a separate path-mapping tool on geo-kit and network-kit, first for wacka's park map. Documentation only.
+- 2026-12-16 – D-044 (path-mapping tool on geo-kit and network-kit, for wacka's park map) proposed and then moved to the owner's ideas repository at the owner's request; parked here. Documentation only.
 - 2026-12-13 – Version 0.10.0: the map remembers its zoom (place optional) and a "my position" button that keeps the zoom (F-037, F-038), reviewed by Fable.
 - 2026-12-13 – Version 0.9.0: optional map gestures and zoom buttons for all map projects (F-035, F-036), reviewed by Fable; test page moved to geo-kit.trythis.one (D-019, waits for the owner's Pages setting).
 - 2026-12-12 – Version 0.8.0 for vilse: no flashing permission card and softer wording (B-010), quiet compass (F-033), GPS standby (F-034). Reviewed by Fable; fixes made.
