@@ -12,7 +12,7 @@ export type Texts = {
     lamp: {
         off: string;
         busy: string;
-        searching: string;
+        searching?: string;
         ok: string;
         warn: string;
         error: string;
@@ -27,7 +27,7 @@ export type Texts = {
     /** Optional privacy sentence. Empty by default: only state what the project guarantees. */
     introPrivacy: string;
     /** Warns that the phone asks next, above the start button. */
-    introAsk: string;
+    introAsk?: string;
     introButton: string;
     compassTapTitle: string;
     compassTapBody: string;
@@ -40,7 +40,7 @@ export type Texts = {
     waitingTitle: string;
     waitingBody: string;
     /** Second stage of the waiting screen, after about 25 seconds. */
-    waitingLongBody: string;
+    waitingLongBody?: string;
     locationDeniedTitle: string;
     locationDeniedBody: string;
     locationBlockedTitle: string;
@@ -48,7 +48,7 @@ export type Texts = {
     compassDeniedTitle: string;
     compassDeniedBody: string;
     /** iPhone: the browser asks only once per visit, so Try again cannot help. */
-    compassDeniedBodyIos: string;
+    compassDeniedBodyIos?: string;
     compassMissingTitle: string;
     compassMissingBody: string;
     compassNoNorthTitle: string;
@@ -68,14 +68,14 @@ export type Texts = {
     stepsLocationOther: string[];
     stepsCompassIos: string[];
     /** iPhone steps for "no compass signal" and "cannot find north", where Try again can help. */
-    stepsCompassIosRetry: string[];
+    stepsCompassIosRetry?: string[];
     stepsCompassAndroid: string[];
     stepsCompassOther: string[];
     calibrateTitle: string;
     calibrateBody: string;
     /** Live feedback on the calibration screen. */
-    calibrateUnsure: string;
-    calibrateGood: string;
+    calibrateUnsure?: string;
+    calibrateGood?: string;
     alignTitle: string;
     alignBody: string;
     tryAgain: string;
@@ -96,21 +96,31 @@ export type Texts = {
     barCourse: string;
     barNoCompass: string;
     /** The "without compass" bar during its first seconds, when it can be tapped for help. */
-    barNoCompassLong: string;
+    barNoCompassLong?: string;
     barCoarse: string;
     barNoCompassDevice: string;
     /** Shown for a few seconds after "This is north"; tapping it undoes the alignment. */
-    barAligned: string;
+    barAligned?: string;
 };
-export declare const en: Texts;
-export declare const sv: Texts;
+/** Keys added in 0.11.0. Optional in `Texts` so older custom languages keep working; `getTexts()` fills them in. */
+type NewKeys = 'introAsk' | 'waitingLongBody' | 'compassDeniedBodyIos' | 'stepsCompassIosRetry' | 'calibrateUnsure' | 'calibrateGood' | 'barNoCompassLong' | 'barAligned';
+/** Texts with every key present, as `getTexts()` returns them. */
+export type FullTexts = Texts & Required<Pick<Texts, NewKeys>> & {
+    lamp: Required<Texts['lamp']>;
+};
+export declare const en: FullTexts;
+export declare const sv: FullTexts;
 export declare const languages: Record<string, Texts>;
 type DeepPartial<T> = {
     [K in keyof T]?: T[K] extends string[] ? string[] : T[K] extends object ? Partial<T[K]> : T[K];
 };
 export type TextOverrides = DeepPartial<Texts>;
 /** Texts for a language ("en" default), with project overrides applied. */
-export declare function getTexts(lang?: string, overrides?: TextOverrides): Texts;
-/** Replace {placeholders}. {App} is {app} with a capital first letter unless given itself. */
+export declare function getTexts(lang?: string, overrides?: TextOverrides): FullTexts;
+/**
+ * Replace {placeholders}. Unless given itself, {App} is {app}, with a capital first letter
+ * only for a built-in default name ("this app" → "This app"); a project's own name is kept
+ * as written ("eBird").
+ */
 export declare const fill: (text: string, values: Record<string, string | number>) => string;
 export {};

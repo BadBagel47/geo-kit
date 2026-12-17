@@ -135,6 +135,9 @@ try {
     await page.getByRole('button', { name: 'Allow and start' }).click();
     await slider(page, 'alpha', 40);
     await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('320°'));
+    // An earlier correction (here 30°) must survive "This is north" followed by Undo.
+    await page.evaluate(() => window.geoKit.setHeadingOffset(30));
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('350°'));
     await page.getByRole('button', { name: 'Calibrate screen' }).click();
     await page.getByRole('heading', { name: 'Calibrate the compass' }).waitFor();
     await page.screenshot({ path: join(shots, 'calibrate.png') });
@@ -145,7 +148,7 @@ try {
     await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('0°'));
     // An Undo bar follows; tapping it takes the alignment back.
     await page.getByRole('button', { name: 'North is set. Tap to undo.' }).click();
-    await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('320°'));
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('350°'));
     assert.equal(await page.locator('.gk-bar').filter({ hasText: 'North is set' }).count(), 0, 'the Undo bar goes away');
     await page.getByRole('button', { name: 'Calibrate screen' }).click();
     await page.getByRole('button', { name: 'This is north' }).click();

@@ -1,7 +1,7 @@
 // Unit tests for the pure parts. Run with: npm test (builds first, then node --test).
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { GeoKit, aimOffset, aimableDirection, AimMonitor, adaptiveSmoothingMs, CalibrationSuspicion, HeadingAccuracyEstimator, accuracyCone, OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, FrozenWindows, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, fill } from '../dist/index.js';
+import { GeoKit, aimOffset, aimableDirection, AimMonitor, adaptiveSmoothingMs, CalibrationSuspicion, HeadingAccuracyEstimator, accuracyCone, OrientationTracker, ZoneMonitor, SessionTrace, StreamComparison, FrozenWindows, continuousAngle, distanceMeters, bearingDegrees, relativeBearing, angleDelta, getGuidance, en, sv, getTexts, languages, fill } from '../dist/index.js';
 import { matrixFromEuler } from '../dist/math.js';
 import { magneticDeclination, decimalYear } from '../dist/wmm.js';
 
@@ -205,6 +205,15 @@ test('texts: every language has every key, and overrides work', () => {
   assert.equal(fill(en.desktopBody, { app: en.app }).slice(0, 9), 'This app ');
   assert.equal(fill('{App}', { app: 'x', App: 'Y' }), 'Y', 'an explicit {App} wins');
   assert.equal(fill('{App}', {}), '{App}');
+  assert.equal(fill('{App} is used outdoors', { app: 'eBird' }), 'eBird is used outdoors', 'a project name keeps its case');
+  // An older custom language without the keys added in 0.11.0 still gets every key.
+  const { barAligned, introAsk, stepsCompassIosRetry, lamp, ...old } = sv;
+  languages.zz = { ...old, lamp: { off: 'a', busy: 'b', ok: 'c', warn: 'd', error: 'e' } };
+  try {
+    const z = getTexts('zz');
+    assert.equal(z.barAligned, en.barAligned); assert.deepEqual(z.stepsCompassIosRetry, en.stepsCompassIosRetry);
+    assert.equal(z.lamp.searching, 'b', 'falls back to the same language\'s busy word');
+  } finally { delete languages.zz; }
   for (const lang of [en, sv]) for (const [key, value] of Object.entries(lang))
     if (typeof value === 'string' && value.includes('{accuracy}')) assert.ok(value.includes('{accuracy}\u00a0m'), key);
 });

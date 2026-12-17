@@ -18,7 +18,7 @@ export type { LatLon } from './math.js';
 export { getGuidance, NO_GPS_GRACE_MS } from './guidance.js';
 export type { Guidance, GuidanceOptions, ScreenId, BarId, LampState, NoGpsPolicy } from './guidance.js';
 export { getTexts, fill, en, sv, languages } from './texts.js';
-export type { Texts, TextOverrides } from './texts.js';
+export type { Texts, FullTexts, TextOverrides } from './texts.js';
 export { mountGeoKitUI, applyTheme, themes, CSS } from './ui.js';
 export type { UIOptions, GeoKitUI, Theme } from './ui.js';
 export { VERSION } from './version.js';

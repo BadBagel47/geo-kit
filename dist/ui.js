@@ -5,7 +5,7 @@ export const themes = {
     light: {},
     dark: {
         backdrop: 'rgba(0,0,0,.75)', surface: '#161a20', text: '#eef1f5', muted: '#a3acb9', border: 'rgba(255,255,255,.12)',
-        accent: '#5b9dff', accentText: '#06101f', buttonText: '#eef1f5', barBackground: 'rgba(22,26,32,.92)', barText: '#eef1f5',
+        accent: '#5b9dff', accentText: '#06101f', buttonText: '#eef1f5', buttonBorder: 'rgba(238,241,245,.5)', barBackground: 'rgba(22,26,32,.92)', barText: '#eef1f5',
         ok: '#4ade80', warn: '#fbbf24', error: '#f87171', off: '#6b7280',
     },
     terminal: {
@@ -28,7 +28,7 @@ const EIGHT_PATH = 'M90 48 C 126 6, 168 6, 168 48 S 126 90, 90 48 S 54 6, 12 48 
 export const CSS = `
 .gk-root{--gk-font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--gk-title-font:var(--gk-font);--gk-title-transform:none;--gk-title-spacing:normal;
 --gk-backdrop:rgba(15,18,24,.75);--gk-surface:#fff;--gk-text:#1b1f24;--gk-muted:#5b6470;--gk-border:rgba(0,0,0,.12);
---gk-accent:#1d4ed8;--gk-accent-text:#fff;--gk-button-text:var(--gk-text);--gk-button-border:color-mix(in srgb,var(--gk-text) 55%,transparent);--gk-ok:#16a34a;--gk-warn:#d97706;--gk-error:#dc2626;--gk-off:#9ca3af;
+--gk-accent:#1d4ed8;--gk-accent-text:#fff;--gk-button-text:var(--gk-text);--gk-button-border:rgba(27,31,36,.55);--gk-ok:#16a34a;--gk-warn:#d97706;--gk-error:#dc2626;--gk-off:#9ca3af;
 --gk-radius:16px;--gk-button-radius:999px;--gk-shadow:0 18px 50px rgba(0,0,0,.25);--gk-bar-background:rgba(255,255,255,.95);--gk-bar-text:#1b1f24;--gk-z:2147483000;
 position:fixed;inset:0;z-index:var(--gk-z);pointer-events:none;font-family:var(--gk-font);color:var(--gk-text);line-height:1.45;-webkit-text-size-adjust:100%}
 .gk-root *{box-sizing:border-box}
@@ -39,7 +39,7 @@ position:fixed;inset:0;z-index:var(--gk-z);pointer-events:none;font-family:var(-
 .gk-subtitle{margin:0 0 6px;font-family:var(--gk-title-font);font-size:1.05rem;line-height:1.3;text-transform:var(--gk-title-transform);letter-spacing:var(--gk-title-spacing)}
 .gk-text{margin:0 0 12px;font-size:1rem}
 .gk-muted{color:var(--gk-muted);font-size:.92rem}
-.gk-live{font-weight:600}
+.gk-live{font-weight:600;min-height:1.45em}
 .gk-list{margin:0 0 14px;padding:0;list-style:none;display:grid;gap:8px}
 .gk-list li{display:flex;gap:10px;align-items:flex-start}
 .gk-icon{flex:none;width:22px;height:22px;color:var(--gk-accent)}
@@ -62,8 +62,8 @@ position:fixed;inset:0;z-index:var(--gk-z);pointer-events:none;font-family:var(-
 .gk-spinner{width:42px;height:42px;margin:4px auto 14px;border-radius:50%;border:4px solid var(--gk-border);border-top-color:var(--gk-accent);animation:gk-spin 1s linear infinite}
 .gk-figure{display:block;width:180px;height:96px;margin:4px auto 14px;position:relative}
 .gk-figure svg{width:100%;height:100%;color:var(--gk-muted)}
-.gk-phone{position:absolute;left:0;top:0;width:20px;height:34px;margin:-17px 0 0 -10px;border:2.5px solid var(--gk-accent);border-radius:5px;background:var(--gk-surface);offset-path:path("${EIGHT_PATH}");offset-rotate:0deg;animation:gk-eight 3.2s linear infinite,gk-tilt 1.6s ease-in-out infinite alternate}
-.gk-phone::after{content:"";position:absolute;left:50%;bottom:3px;width:6px;height:2px;margin-left:-3px;border-radius:1px;background:var(--gk-accent)}
+.gk-phone{position:absolute;left:0;top:0;width:20px;height:34px;margin:-17px 0 0 -10px;offset-path:path("${EIGHT_PATH}");offset-rotate:0deg;animation:gk-eight 3.2s linear infinite}
+.gk-phone::before{content:"";position:absolute;inset:0;border:2.5px solid var(--gk-accent);border-radius:5px;background:linear-gradient(var(--gk-accent),var(--gk-accent)) 50% calc(100% - 2px)/6px 2px no-repeat,var(--gk-surface);animation:gk-tilt 1.6s ease-in-out infinite alternate}
 @supports not (offset-path:path("M0 0")){.gk-phone{display:none}}
 .gk-divider{height:1px;background:var(--gk-border);margin:14px 0}
 .gk-bar{position:absolute;left:12px;right:12px;margin-inline:auto;width:fit-content;max-width:24rem;display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 16px;border-radius:min(var(--gk-button-radius),18px);background:var(--gk-bar-background);color:var(--gk-bar-text);border:1px solid var(--gk-border);box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:1rem;font-weight:600;line-height:1.3;pointer-events:auto;touch-action:manipulation}
@@ -78,8 +78,8 @@ position:fixed;inset:0;z-index:var(--gk-z);pointer-events:none;font-family:var(-
 @keyframes gk-spin{to{transform:rotate(360deg)}}
 @keyframes gk-blink{50%{opacity:.35}}
 @keyframes gk-eight{from{offset-distance:0%}to{offset-distance:100%}}
-@keyframes gk-tilt{from{rotate:-22deg}to{rotate:22deg}}
-@media (prefers-reduced-motion:reduce){.gk-spinner,.gk-lamp[data-state=busy]::before,.gk-phone,.gk-enter{animation:none}.gk-phone{offset-distance:20%}}
+@keyframes gk-tilt{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}
+@media (prefers-reduced-motion:reduce){.gk-spinner,.gk-lamp[data-state=busy]::before,.gk-phone,.gk-phone::before,.gk-enter{animation:none}.gk-phone{offset-distance:20%}}
 `;
 const ICONS = {
     pin: '<svg class="gk-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>',
@@ -140,6 +140,10 @@ export function mountGeoKitUI(kit, options = {}) {
     let renderedBar = null;
     let lastLive = '';
     let alignedUntil = 0;
+    /** Offset before "This is north", for Undo (keeps an earlier correction). */
+    let offsetBeforeAlign = 0;
+    /** F-031: the calibration screen offers "This is north" once the compass has worked while it is open, and keeps it. */
+    let alignOffered = false;
     let wakeAt = Infinity;
     let wakeTimer = null;
     const wakeIn = (ms) => {
@@ -182,7 +186,7 @@ export function mountGeoKitUI(kit, options = {}) {
         const compassLine = s.mode === 'aim' ? (s.pitchEnabled ? texts.introCompassPitch : texts.introCompassAim) : texts.introCompassMap;
         const withoutCompass = (primary = false) => options.requireCompass ? '' : button(texts.continueWithoutCompass, `dismiss:${screen}`, primary);
         const canContinue = (options.noGps ?? 'warn') === 'warn';
-        const asks = !!s.location || (!!s.compass && !quietCompass);
+        const asks = s.device.mobile && (!!s.location || (!!s.compass && !quietCompass));
         switch (screen) {
             case 'intro':
                 return card(texts.introTitle, p(texts.introBody)
@@ -224,7 +228,7 @@ export function mountGeoKitUI(kit, options = {}) {
             case 'compass-no-north':
                 return card(texts.compassNoNorthTitle, p(texts.compassNoNorthBody) + platformSteps('Compass', true) + actions(button(texts.tryAgain, 'retry-compass', true), withoutCompass()));
             case 'calibrate': {
-                const align = (options.offerAlignNorth ?? true) && s.compass?.status === 'ok';
+                const align = (options.offerAlignNorth ?? true) && alignOffered;
                 return card(texts.calibrateTitle, `<div class="gk-figure"><span class="gk-phone"></span>${ICONS.eight}</div>` + p(texts.calibrateBody)
                     + `<p class="gk-text gk-live" data-gk-live aria-live="polite">${calibrationFeedback()}</p>`
                     + (align ? `<div class="gk-divider"></div><h3 class="gk-subtitle">${t(texts.alignTitle)}</h3>${p(texts.alignBody, true)}<button type="button" class="gk-link" data-gk-action="align">${esc(texts.alignButton)}</button>` : '')
@@ -239,20 +243,21 @@ export function mountGeoKitUI(kit, options = {}) {
     };
     /** F-031: pick the bar to show, with a short delay for pose hints and a minimum display time. */
     function pickShownBar(g, now) {
-        if (options.showBar === false || g.screen) {
+        if (g.screen) {
             shownBar = null;
             shownAction = null;
             poseSince = null;
             return;
         }
-        let want = g.bar;
+        // The Undo bar after "This is north" shows even with showBar: false: it is part of that action.
+        let want = options.showBar === false ? null : g.bar;
         let wantAction = g.barAction;
         if (alignedUntil > now) {
             want = 'aligned';
             wantAction = 'undo-align';
             wakeIn(alignedUntil - now);
         }
-        if (POSE_BARS.has(g.bar))
+        if (POSE_BARS.has(want))
             poseSince ?? (poseSince = now);
         else
             poseSince = null;
@@ -295,13 +300,19 @@ export function mountGeoKitUI(kit, options = {}) {
         const waitingLong = waitingSince !== null && now - waitingSince >= WAITING_LONG_MS;
         if (waitingSince !== null && !waitingLong)
             wakeIn(WAITING_LONG_MS - (now - waitingSince));
+        if (g.screen === 'calibrate')
+            alignOffered || (alignOffered = kit.getState().compass?.status === 'ok');
+        else
+            alignOffered = false;
         pickShownBar(g, now);
         const longNoCompass = shownBar === 'no-compass' && shownAction === 'compass' && now - shownSince < NO_COMPASS_LONG_MS;
         if (longNoCompass)
             wakeIn(NO_COMPASS_LONG_MS - (now - shownSince));
         // Only rebuild when something visible changed, so focus and animations are kept.
-        const signature = JSON.stringify([g.screen, shownBar, shownAction, longNoCompass, g.lamps, waitingLong,
-            g.screen === 'calibrate' ? kit.getState().compass?.status === 'ok' : 0,
+        // The calibration screen shows no lamps, and its feedback is updated in place, so the
+        // figure-eight (which moves the compass between "ok" and "pose") does not rebuild it.
+        const signature = JSON.stringify([g.screen, shownBar, shownAction, longNoCompass, g.screen === 'calibrate' ? 0 : g.lamps, waitingLong,
+            g.screen === 'calibrate' ? alignOffered : 0,
             shownBar === 'weak' || shownBar === 'coarse' || g.screen === 'no-gps' ? g.values.accuracy : 0, kit.getState().device.ios]);
         if (signature === lastSignature) {
             const live = root.querySelector('[data-gk-live]');
@@ -319,8 +330,13 @@ export function mountGeoKitUI(kit, options = {}) {
         const barChanged = shownBar !== renderedBar;
         renderedBar = shownBar;
         let html = '';
+        // A new screen over the game fades in with its backdrop; between screens only the card fades.
+        const fadeOverlay = screenChanged && !lastScreen;
+        let screen = g.screen ? screenHtml(g.screen, g, waitingLong) : '';
+        if (screenChanged && !fadeOverlay)
+            screen = screen.replace('<div class="gk-card"', '<div class="gk-card gk-enter"');
         if (g.screen)
-            html += `<div class="gk-overlay${screenChanged ? ' gk-enter' : ''}">${screenHtml(g.screen, g, waitingLong)}</div>`;
+            html += `<div class="gk-overlay${fadeOverlay ? ' gk-enter' : ''}">${screen}</div>`;
         if (shownBar) {
             const action = shownAction ? ` role="button" tabindex="0" data-gk-action="${shownAction}"` : ' role="status"';
             const lamp = shownBar === 'searching' || shownBar === 'calibrate' || shownBar === 'course' ? 'busy'
@@ -328,7 +344,14 @@ export function mountGeoKitUI(kit, options = {}) {
             const text = longNoCompass ? texts.barNoCompassLong : texts[barText[shownBar]];
             html += `<div class="gk-bar gk-bar--${options.barPosition ?? 'top'}${barChanged ? ' gk-enter' : ''}"${action}><span class="gk-lamp" data-state="${lamp}" aria-hidden="true"></span><span class="gk-bar-text">${t(text)}</span>${shownAction ? ICONS.chevron : ''}</div>`;
         }
+        // A rebuild without a screen change must not drop the keyboard focus to the page.
+        const focused = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement.getAttribute('data-gk-action') : null;
+        const hadFocus = !!document.activeElement && root.contains(document.activeElement);
         root.innerHTML = html;
+        if (!screenChanged && hadFocus) {
+            const again = (focused ? root.querySelector(`[data-gk-action="${focused}"]`) : null) ?? root.querySelector('.gk-overlay .gk-btn') ?? root.querySelector('#gk-title');
+            again?.focus({ preventScroll: true });
+        }
         lastLive = root.querySelector('[data-gk-live]')?.innerHTML ?? '';
         if (screenChanged) {
             lastScreen = g.screen;
@@ -371,12 +394,18 @@ export function mountGeoKitUI(kit, options = {}) {
         else if (action === 'close')
             forced = null;
         else if (action === 'align') {
-            if (kit.alignNorth())
+            const before = kit.getHeadingOffset();
+            if (kit.alignNorth()) {
+                offsetBeforeAlign = before;
                 alignedUntil = Date.now() + UNDO_ALIGN_MS;
+            }
             forced = null;
         }
         else if (action === 'undo-align') {
-            kit.resetAlignment();
+            if (offsetBeforeAlign === 0)
+                kit.resetAlignment();
+            else
+                kit.setHeadingOffset(offsetBeforeAlign);
             alignedUntil = 0;
         }
         else if (action === 'compass')

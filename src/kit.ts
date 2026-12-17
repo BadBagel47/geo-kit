@@ -217,6 +217,8 @@ export class GeoKit {
   }
   /** Fixed correction in degrees on top of the automatic true-north correction (e.g. a known device offset). */
   setHeadingOffset(degrees: number): void { this.head?.setOffset(degrees); }
+  /** The manual heading correction now applied, in degrees (from `setHeadingOffset()` or `alignNorth()`). */
+  getHeadingOffset(): number { return this.head?.getOffset() ?? 0; }
   resetAlignment(): void { this.head?.resetAlignment(); }
 
   /**

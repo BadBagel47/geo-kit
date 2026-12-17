@@ -10,7 +10,7 @@ export const en = {
     introCompassAim: 'Compass, to know where you point the phone.',
     introCompassPitch: 'Motion sensors, to know where you point the phone, up or down.',
     introPrivacy: '',
-    introAsk: 'Your phone will ask for permission next. Choose Allow.',
+    introAsk: 'Your phone may ask for permission. If so, choose Allow.',
     introButton: 'Allow and start',
     compassTapTitle: 'Turn on the compass',
     compassTapBody: 'Your browser needs one tap before it shares the compass.',
@@ -60,11 +60,12 @@ export const en = {
     stepsCompassIos: [
         'Close this tab.',
         'Open the page again and tap Allow when asked about motion and orientation.',
+        'If it does not ask: close the browser completely and open the page again.',
     ],
     stepsCompassIosRetry: [
         'Tap Try again.',
         'If that does not help: close this tab, open the page again and tap Allow if asked about motion and orientation.',
-        'Check that Location Services are on: Settings → Privacy & Security → Location Services.',
+        'If it still does not ask: close the browser completely and open the page again.',
     ],
     stepsCompassAndroid: [
         'Tap the icon to the left of the web address.',
@@ -115,7 +116,7 @@ export const sv = {
     introCompassAim: 'Kompass, för att veta vart du pekar med telefonen.',
     introCompassPitch: 'Rörelsesensorer, för att veta vart du pekar, uppåt eller nedåt.',
     introPrivacy: '',
-    introAsk: 'Telefonen frågar strax om lov. Välj Tillåt.',
+    introAsk: 'Telefonen kan fråga om lov. Välj då Tillåt.',
     introButton: 'Tillåt och starta',
     compassTapTitle: 'Slå på kompassen',
     compassTapBody: 'Webbläsaren behöver ett tryck innan den delar kompassen.',
@@ -133,7 +134,7 @@ export const sv = {
     locationBlockedBody: 'Sidan visas inuti en annan sida som inte tillåter plats. Öppna sidan direkt i webbläsaren.',
     compassDeniedTitle: 'Kompassen är inte tillåten',
     compassDeniedBody: 'Tillåt rörelse och orientering så här och tryck sedan på Försök igen:',
-    compassDeniedBodyIos: 'Webbläsaren frågar bara en gång per besök, så Försök igen hjälper inte här. Gör så här:',
+    compassDeniedBodyIos: 'Webbläsaren frågar bara en gång per besök, så det hjälper inte att försöka igen här. Gör så här:',
     compassMissingTitle: 'Ingen kompassignal',
     compassMissingBody: 'Telefonen skickade ingen kompassdata. Försök igen och kontrollera inställningarna nedan.',
     compassNoNorthTitle: 'Kompassen hittar inte norr',
@@ -151,7 +152,7 @@ export const sv = {
     stepsLocationIos: [
         'Tryck på ”aA” (eller sidikonen) i adressfältet.',
         'Välj Webbplatsinställningar → Plats → Tillåt.',
-        'Hjälper inte det: Inställningar → Integritet och säkerhet → Platstjänster ska vara på, och webbläsaren ska ha ”Medan appen används”.',
+        'Hjälper inte det: Inställningar → Integritet och säkerhet → Platstjänster ska vara på, och webbläsaren ska ha ”När appen används”.',
     ],
     stepsLocationAndroid: [
         'Tryck på ikonen till vänster om webbadressen.',
@@ -165,11 +166,12 @@ export const sv = {
     stepsCompassIos: [
         'Stäng fliken.',
         'Öppna sidan igen och tryck på Tillåt när den frågar om rörelse och orientering.',
+        'Frågar den inte: stäng webbläsaren helt och öppna sidan igen.',
     ],
     stepsCompassIosRetry: [
         'Tryck på Försök igen.',
         'Hjälper inte det: stäng fliken, öppna sidan igen och tryck på Tillåt om den frågar om rörelse och orientering.',
-        'Kontrollera att Platstjänster är på: Inställningar → Integritet och säkerhet → Platstjänster.',
+        'Frågar den fortfarande inte: stäng webbläsaren helt och öppna sidan igen.',
     ],
     stepsCompassAndroid: [
         'Tryck på ikonen till vänster om webbadressen.',
@@ -185,7 +187,7 @@ export const sv = {
     calibrateUnsure: 'Kompassen är fortfarande osäker. Fortsätt.',
     calibrateGood: 'Kompassen ser bra ut (±{degrees}°).',
     alignTitle: 'Peka mot norr',
-    alignBody: 'Bara om du vet exakt var norr är: peka telefonen dit och tryck på länken.',
+    alignBody: 'Bara om du vet exakt var norr är: rikta telefonen dit och tryck på länken.',
     tryAgain: 'Försök igen',
     continueAnyway: 'Fortsätt ändå',
     continueWithoutCompass: 'Fortsätt utan kompass',
@@ -212,15 +214,22 @@ export const languages = { en, sv };
 /** Texts for a language ("en" default), with project overrides applied. */
 export function getTexts(lang = 'en', overrides = {}) {
     const base = languages[lang] ?? en;
-    return { ...base, ...overrides, lamp: { ...base.lamp, ...(overrides.lamp ?? {}) } };
+    // Keys added later fall back to English, so an older custom language keeps working.
+    const added = Object.fromEntries(NEW_KEYS.map(key => [key, en[key]]));
+    return { ...added, ...base, ...overrides, lamp: { searching: base.lamp.busy, ...base.lamp, ...(overrides.lamp ?? {}) } };
 }
-/** Replace {placeholders}. {App} is {app} with a capital first letter unless given itself. */
+const NEW_KEYS = ['introAsk', 'waitingLongBody', 'compassDeniedBodyIos', 'stepsCompassIosRetry', 'calibrateUnsure', 'calibrateGood', 'barNoCompassLong', 'barAligned'];
+/**
+ * Replace {placeholders}. Unless given itself, {App} is {app}, with a capital first letter
+ * only for a built-in default name ("this app" → "This app"); a project's own name is kept
+ * as written ("eBird").
+ */
 export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (match, key) => {
     if (key in values)
         return String(values[key]);
     if (key === 'App' && 'app' in values) {
         const app = String(values.app);
-        return app.charAt(0).toUpperCase() + app.slice(1);
+        return Object.values(languages).some(l => l.app === app) ? app.charAt(0).toUpperCase() + app.slice(1) : app;
     }
     return match;
 });
