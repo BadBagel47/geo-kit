@@ -198,8 +198,23 @@ test('guidance: pose hints and weak GPS appear in the bar', () => {
 test('texts: every language has every key, and overrides work', () => {
   assert.deepEqual(Object.keys(sv).sort(), Object.keys(en).sort());
   const t = getTexts('sv', { app: 'Spökjakten' });
-  assert.equal(fill(t.introBody, { app: t.app }), 'Spökjakten använder telefonens sensorer när du spelar utomhus.');
+  assert.equal(fill(t.introBody, { app: t.app }), 'Spökjakten används utomhus och behöver det här från telefonen:');
   assert.equal(getTexts('xx').introTitle, en.introTitle);
+  // F-026: {App} starts a sentence with a capital letter; numbers and units stay together.
+  assert.equal(fill(sv.locationDeniedBody, { app: sv.app }).slice(0, 6), 'Appen ');
+  assert.equal(fill(en.desktopBody, { app: en.app }).slice(0, 9), 'This app ');
+  assert.equal(fill('{App}', { app: 'x', App: 'Y' }), 'Y', 'an explicit {App} wins');
+  assert.equal(fill('{App}', {}), '{App}');
+  for (const lang of [en, sv]) for (const [key, value] of Object.entries(lang))
+    if (typeof value === 'string' && value.includes('{accuracy}')) assert.ok(value.includes('{accuracy}\u00a0m'), key);
+});
+
+test('guidance: the "without compass" bar leads back to the compass screen (F-031)', () => {
+  const denied = baseState({ compass: { ...baseState().compass, status: 'denied', heading: null } });
+  const g = getGuidance(denied, { dismissed: new Set(['compass-denied']) });
+  assert.equal(g.bar, 'no-compass'); assert.equal(g.barAction, 'compass');
+  const unsupported = baseState({ compass: { ...baseState().compass, status: 'unsupported', heading: null } });
+  assert.equal(getGuidance(unsupported).barAction, null, 'no screen to go back to');
 });
 
 const desktop = { ios: false, android: false, mobile: false, secure: true, motionNeedsTap: false };

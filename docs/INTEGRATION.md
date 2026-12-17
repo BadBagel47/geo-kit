@@ -113,11 +113,11 @@ function useGeo() {
 
 Three levels, from least to most work:
 
-1. **Theme values:** `theme: { … }` or a preset: `themes.light`, `themes.dark`, `themes.terminal`, `themes.parchment` (spread and change: `{ ...themes.dark, accent: '#f0c' }`). Keys: `font, titleFont, titleTransform, titleSpacing, backdrop, surface, text, muted, border, accent, accentText, buttonText, ok, warn, error, off, radius, buttonRadius, shadow, barBackground, barText, z`.
-2. **CSS:** the same values are CSS variables (`--gk-accent`, `--gk-surface`, …) on `.gk-root`, and every part has a `gk-` class (`.gk-card`, `.gk-title`, `.gk-btn--primary`, `.gk-bar`, `.gk-lamp`…). Pass `className` to scope project CSS. Project CSS wins over the built-in styles.
+1. **Theme values:** `theme: { … }` or a preset: `themes.light`, `themes.dark`, `themes.terminal`, `themes.parchment` (spread and change: `{ ...themes.dark, accent: '#f0c' }`). Keys: `font, titleFont, titleTransform, titleSpacing, backdrop, surface, text, muted, border, accent, accentText, buttonText, buttonBorder, ok, warn, error, off, radius, buttonRadius, shadow, barBackground, barText, z`.
+2. **CSS:** the same values are CSS variables (`--gk-accent`, `--gk-surface`, …) on `.gk-root`, and every part has a `gk-` class (`.gk-card`, `.gk-title`, `.gk-subtitle`, `.gk-btn--primary`, `.gk-link`, `.gk-bar`, `.gk-bar-text`, `.gk-lamp`, `.gk-phone` for the figure on the calibration screen…). New screens and bars fade in over 150 ms with `.gk-enter` (not with reduced motion). Pass `className` to scope project CSS. Project CSS wins over the built-in styles.
 3. **Fully custom screens** (e.g. blaster's device look): skip `mountGeoKitUI`. Call `getGuidance(kit.getState(), options)` to get which screen or status message to show and `getTexts(lang, overrides)` for the wording, then draw it yourself. Call `kit.start()` directly in your button's click handler.
 
-All texts can be replaced through `texts`. Write `introBody` for the specific game. `introPrivacy` is empty by default: only fill it in with something the project really guarantees.
+All texts can be replaced through `texts`. Write `introBody` for the specific game. `introPrivacy` is empty by default: only fill it in with something the project really guarantees. The default name in the texts is neutral, "this app" / "appen" (since 0.11.0): set `app` to the game's or app's name. Texts can use `{app}`, and `{App}` with a capital first letter at the start of a sentence; `fill()` makes `{App}` from `app` by itself.
 
 ## 6. Useful helpers
 
@@ -187,7 +187,8 @@ The rule (owner's decision 2026-12-09, D-017): **a project takes only the featur
 | Ready-made screens | Start, waiting, blocked permissions, missing compass, calibration | Not loaded | Do not import `mountGeoKitUI`; draw your own with `getGuidance()` and `getTexts()` (section 5) |
 | Status bar | The small bar while playing ("Hold the phone up", "Weak GPS", iPhone's "Compass unsure") | On with the ready-made screens | UI option `showBar: false` |
 | Waiting for the first position | Keeps the "finding your position" screen until the first fix | On | UI option `waitForFix: false` |
-| "This is north" | The manual alignment on the calibration screen | On when the compass is used | UI option `offerAlignNorth: false` |
+| "This is north" | The manual alignment on the calibration screen: a small link, then a bar with Undo for 8 s | On when the compass is used | UI option `offerAlignNorth: false` |
+| "Continue anyway" while waiting (F-031) | After about 25 s without a position the waiting screen shows tips; this adds a button to go on without one | Off (tips always) | UI option `continueWhileWaiting: true` turns it on |
 | Required compass | No way to continue without a compass | Off | Leave `requireCompass` out |
 | Compass screens and bars (F-033) | Asking for the compass, its problems, pose hints, calibration bar, the compass lamp | On when the compass is used | UI option `compassUi: false` (the compass still runs; start it with `kit.startCompass()`) |
 | Devices without GPS | Warning screen on computers and Wi-Fi tablets | `noGps: 'warn'` | UI option `noGps: 'allow'` (only a small status note), or `'block'` |

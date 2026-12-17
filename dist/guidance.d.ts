@@ -39,8 +39,11 @@ export type Guidance = {
     screen: ScreenId | null;
     /** Small non-blocking message, or null. */
     bar: BarId | null;
-    /** True when the bar can be tapped to open calibration. */
-    barAction: 'calibrate' | null;
+    /**
+     * What tapping the bar does: "calibrate" opens calibration; "compass" (the "without compass"
+     * bar, when there is a compass screen to go back to) shows that screen again. Null: not tappable.
+     */
+    barAction: 'calibrate' | 'compass' | null;
     lamps: {
         location: LampState | null;
         compass: LampState | null;

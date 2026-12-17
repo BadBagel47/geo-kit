@@ -1,13 +1,15 @@
 /**
  * All player-facing text. Projects can override any string (and add a new language)
  * by passing `texts` to the UI or to getTexts().
- * Placeholders: {accuracy} (metres), {app} (project name).
+ * Placeholders: {accuracy} (metres), {degrees} (compass accuracy), {app} (project name) and
+ * {App} (the same with a capital first letter, for the start of a sentence).
  */
 export type Texts = {
   app: string;
   locationLabel: string;
   compassLabel: string;
-  lamp: { off: string; busy: string; ok: string; warn: string; error: string };
+  /** `searching` is the location lamp while it looks for a position; `busy` is the compass starting. */
+  lamp: { off: string; busy: string; searching: string; ok: string; warn: string; error: string };
 
   introTitle: string;
   /** What the game uses location/direction for. Projects should replace this. */
@@ -18,6 +20,8 @@ export type Texts = {
   introCompassPitch: string;
   /** Optional privacy sentence. Empty by default: only state what the project guarantees. */
   introPrivacy: string;
+  /** Warns that the phone asks next, above the start button. */
+  introAsk: string;
   introButton: string;
   compassTapTitle: string;
   compassTapBody: string;
@@ -30,6 +34,8 @@ export type Texts = {
   requestingCompassBody?: string;
   waitingTitle: string;
   waitingBody: string;
+  /** Second stage of the waiting screen, after about 25 seconds. */
+  waitingLongBody: string;
 
   locationDeniedTitle: string;
   locationDeniedBody: string;
@@ -37,6 +43,8 @@ export type Texts = {
   locationBlockedBody: string;
   compassDeniedTitle: string;
   compassDeniedBody: string;
+  /** iPhone: the browser asks only once per visit, so Try again cannot help. */
+  compassDeniedBodyIos: string;
   compassMissingTitle: string;
   compassMissingBody: string;
   compassNoNorthTitle: string;
@@ -56,11 +64,16 @@ export type Texts = {
   stepsLocationAndroid: string[];
   stepsLocationOther: string[];
   stepsCompassIos: string[];
+  /** iPhone steps for "no compass signal" and "cannot find north", where Try again can help. */
+  stepsCompassIosRetry: string[];
   stepsCompassAndroid: string[];
   stepsCompassOther: string[];
 
   calibrateTitle: string;
   calibrateBody: string;
+  /** Live feedback on the calibration screen. */
+  calibrateUnsure: string;
+  calibrateGood: string;
   alignTitle: string;
   alignBody: string;
 
@@ -82,23 +95,28 @@ export type Texts = {
   barCalibrate: string;
   barCourse: string;
   barNoCompass: string;
+  /** The "without compass" bar during its first seconds, when it can be tapped for help. */
+  barNoCompassLong: string;
   barCoarse: string;
   barNoCompassDevice: string;
+  /** Shown for a few seconds after "This is north"; tapping it undoes the alignment. */
+  barAligned: string;
 };
 
 export const en: Texts = {
-  app: 'this game',
+  app: 'this app',
   locationLabel: 'Location',
   compassLabel: 'Compass',
-  lamp: { off: 'Off', busy: 'Starting…', ok: 'Ready', warn: 'Weak', error: 'Blocked' },
+  lamp: { off: 'Off', busy: 'Starting…', searching: 'Searching…', ok: 'Ready', warn: 'Weak', error: 'Not working' },
 
   introTitle: 'Before you start',
-  introBody: '{app} uses your phone’s sensors while you play outdoors.',
+  introBody: '{App} is used outdoors and needs this from your phone:',
   introLocation: 'Location, to know where you are.',
   introCompassMap: 'Compass, to turn the map the way you face.',
   introCompassAim: 'Compass, to know where you point the phone.',
   introCompassPitch: 'Motion sensors, to know where you point the phone, up or down.',
   introPrivacy: '',
+  introAsk: 'Your phone will ask for permission next. Choose Allow.',
   introButton: 'Allow and start',
   compassTapTitle: 'Turn on the compass',
   compassTapBody: 'Your browser needs one tap before it shares the compass.',
@@ -110,27 +128,29 @@ export const en: Texts = {
   requestingCompassBody: 'If your browser asks for motion and orientation, tap Allow.',
   waitingTitle: 'Finding your position',
   waitingBody: 'This can take up to a minute. Stand outdoors with a clear view of the sky.',
+  waitingLongBody: 'Still searching. Move away from tall buildings and trees, and keep the phone still for a moment. Check that location is on in the phone’s settings.',
 
-  locationDeniedTitle: 'Location is blocked',
-  locationDeniedBody: '{app} cannot work without your location. Allow it like this, then tap Try again:',
-  locationBlockedTitle: 'Location is not allowed here',
-  locationBlockedBody: 'This page is shown inside another page that does not allow location. Open {app} directly in your browser.',
-  compassDeniedTitle: 'Compass is blocked',
+  locationDeniedTitle: 'Location is not allowed',
+  locationDeniedBody: '{App} cannot work without your location. Allow it like this, then tap Try again:',
+  locationBlockedTitle: 'Location does not work here',
+  locationBlockedBody: 'This page is shown inside another page that does not allow location. Open the page directly in your browser.',
+  compassDeniedTitle: 'Compass is not allowed',
   compassDeniedBody: 'Allow motion and orientation access like this, then tap Try again:',
+  compassDeniedBodyIos: 'Your browser only asks once per visit, so trying again does not help here. Do this:',
   compassMissingTitle: 'No compass signal',
   compassMissingBody: 'Your phone sent no compass data. Try again, and check the settings below.',
-  compassNoNorthTitle: 'No direction to north',
+  compassNoNorthTitle: 'The compass cannot find north',
   compassNoNorthBody: 'Your browser shares motion, but not which way is north. This often happens when privacy protection blocks sensors.',
   insecureTitle: 'Secure connection needed',
   insecureBody: 'Location and compass only work on pages opened with https://.',
   unsupportedTitle: 'Sensors not available',
   unsupportedBody: 'This browser cannot share location or direction. Try another browser on your phone.',
   desktopTitle: 'Use your phone',
-  desktopBody: '{app} is played outdoors with a phone. Open this page on your phone for location and compass.',
+  desktopBody: '{App} is used outdoors with a phone. Open this page on your phone for location and compass.',
   noGpsTitle: 'This device has no GPS',
-  noGpsBody: 'It only knows roughly where you are (±{accuracy} m), from Wi-Fi or the internet connection. {app} needs a phone with GPS.',
+  noGpsBody: 'It only knows roughly where you are (±{accuracy}\u00a0m), from Wi-Fi or the internet connection. {App} needs a phone with GPS.',
   noCompassDeviceTitle: 'This device has no compass',
-  noCompassDeviceBody: '{app} needs to know which way you point. Open it on a phone.',
+  noCompassDeviceBody: '{App} needs to know which way you point. Open this page on a phone.',
 
   stepsLocationIos: [
     'Tap “aA” (or the page icon) in the address bar.',
@@ -147,8 +167,13 @@ export const en: Texts = {
     'Allow Location, and check that location is on in the phone’s settings.',
   ],
   stepsCompassIos: [
-    'Your browser only asks once per visit. Close this tab.',
+    'Close this tab.',
     'Open the page again and tap Allow when asked about motion and orientation.',
+  ],
+  stepsCompassIosRetry: [
+    'Tap Try again.',
+    'If that does not help: close this tab, open the page again and tap Allow if asked about motion and orientation.',
+    'Check that Location Services are on: Settings → Privacy & Security → Location Services.',
   ],
   stepsCompassAndroid: [
     'Tap the icon to the left of the web address.',
@@ -161,45 +186,50 @@ export const en: Texts = {
   ],
 
   calibrateTitle: 'Calibrate the compass',
-  calibrateBody: 'Move the phone in a large figure eight a few times. Stay away from metal, cars and other electronics.',
+  calibrateBody: 'Draw a large figure eight in the air with the phone, a few times. Stay away from metal, cars and other electronics.',
+  calibrateUnsure: 'The compass is still unsure. Keep going.',
+  calibrateGood: 'The compass looks good (±{degrees}°).',
   alignTitle: 'Point at north',
-  alignBody: 'Only if you know exactly where north is: point the phone that way and tap the button.',
+  alignBody: 'Only if you know exactly where north is: point the phone that way and tap the link.',
 
   tryAgain: 'Try again',
   continueAnyway: 'Continue anyway',
-  continueWithoutCompass: 'Play without compass',
+  continueWithoutCompass: 'Continue without compass',
   done: 'Done',
   calibrateButton: 'Calibrate',
   alignButton: 'This is north',
   close: 'Close',
 
   barSearching: 'Searching for GPS…',
-  barWeak: 'Weak GPS (±{accuracy} m). Move into the open.',
-  barStale: 'GPS lost. Waiting for a new position…',
-  barFlatter: 'Hold the phone flatter.',
+  barWeak: 'Weak GPS (±{accuracy}\u00a0m). Move to an open spot.',
+  barStale: 'Lost the GPS signal. Waiting for a new position…',
+  barFlatter: 'Hold the phone flat, like a tray.',
   barHoldUp: 'Hold the phone up in front of you.',
   barHoldLower: 'Lower the phone a little.',
   barCompassStale: 'Compass paused. Move the phone a little.',
   barCalibrate: 'Compass unsure. Tap to calibrate.',
-  barCourse: 'Direction from walking (no compass).',
-  barNoCompass: 'Playing without compass.',
-  barCoarse: 'Rough position only (±{accuracy} m). This device has no GPS.',
+  barCourse: 'Direction follows the way you walk (no compass).',
+  barNoCompass: 'Without compass.',
+  barNoCompassLong: 'Without compass. Tap for help.',
+  barCoarse: 'Rough position only (±{accuracy}\u00a0m). This device has no GPS.',
   barNoCompassDevice: 'This device has no compass.',
+  barAligned: 'North is set. Tap to undo.',
 };
 
 export const sv: Texts = {
-  app: 'spelet',
+  app: 'appen',
   locationLabel: 'Plats',
   compassLabel: 'Kompass',
-  lamp: { off: 'Av', busy: 'Startar…', ok: 'Klar', warn: 'Svag', error: 'Blockerad' },
+  lamp: { off: 'Av', busy: 'Startar…', searching: 'Söker…', ok: 'Klar', warn: 'Svag', error: 'Fungerar inte' },
 
   introTitle: 'Innan du börjar',
-  introBody: '{app} använder telefonens sensorer när du spelar utomhus.',
+  introBody: '{App} används utomhus och behöver det här från telefonen:',
   introLocation: 'Plats, för att veta var du är.',
   introCompassMap: 'Kompass, för att vrida kartan åt det håll du tittar.',
   introCompassAim: 'Kompass, för att veta vart du pekar med telefonen.',
   introCompassPitch: 'Rörelsesensorer, för att veta vart du pekar, uppåt eller nedåt.',
   introPrivacy: '',
+  introAsk: 'Telefonen frågar strax om lov. Välj Tillåt.',
   introButton: 'Tillåt och starta',
   compassTapTitle: 'Slå på kompassen',
   compassTapBody: 'Webbläsaren behöver ett tryck innan den delar kompassen.',
@@ -211,27 +241,29 @@ export const sv: Texts = {
   requestingCompassBody: 'Om webbläsaren frågar om rörelse och orientering, tryck på Tillåt.',
   waitingTitle: 'Söker din position',
   waitingBody: 'Det kan ta upp till en minut. Stå utomhus med fri sikt mot himlen.',
+  waitingLongBody: 'Söker fortfarande. Gå bort från höga hus och träd och håll telefonen still en stund. Kontrollera att platstjänster är på i telefonens inställningar.',
 
-  locationDeniedTitle: 'Platsen är blockerad',
-  locationDeniedBody: '{app} fungerar inte utan din plats. Tillåt den så här och tryck sedan Försök igen:',
-  locationBlockedTitle: 'Plats är inte tillåten här',
-  locationBlockedBody: 'Sidan visas inuti en annan sida som inte tillåter plats. Öppna {app} direkt i webbläsaren.',
-  compassDeniedTitle: 'Kompassen är blockerad',
-  compassDeniedBody: 'Tillåt rörelse och orientering så här och tryck sedan Försök igen:',
+  locationDeniedTitle: 'Platsen är inte tillåten',
+  locationDeniedBody: '{App} fungerar inte utan din plats. Tillåt den så här och tryck sedan på Försök igen:',
+  locationBlockedTitle: 'Platsen fungerar inte här',
+  locationBlockedBody: 'Sidan visas inuti en annan sida som inte tillåter plats. Öppna sidan direkt i webbläsaren.',
+  compassDeniedTitle: 'Kompassen är inte tillåten',
+  compassDeniedBody: 'Tillåt rörelse och orientering så här och tryck sedan på Försök igen:',
+  compassDeniedBodyIos: 'Webbläsaren frågar bara en gång per besök, så Försök igen hjälper inte här. Gör så här:',
   compassMissingTitle: 'Ingen kompassignal',
   compassMissingBody: 'Telefonen skickade ingen kompassdata. Försök igen och kontrollera inställningarna nedan.',
-  compassNoNorthTitle: 'Ingen riktning mot norr',
+  compassNoNorthTitle: 'Kompassen hittar inte norr',
   compassNoNorthBody: 'Webbläsaren delar rörelser men inte var norr är. Det händer ofta när ett integritetsskydd blockerar sensorer.',
   insecureTitle: 'Säker anslutning krävs',
   insecureBody: 'Plats och kompass fungerar bara på sidor som öppnas med https://.',
   unsupportedTitle: 'Sensorer saknas',
   unsupportedBody: 'Den här webbläsaren kan inte dela plats eller riktning. Prova en annan webbläsare i telefonen.',
   desktopTitle: 'Använd telefonen',
-  desktopBody: '{app} spelas utomhus med en telefon. Öppna sidan i telefonen för plats och kompass.',
+  desktopBody: '{App} används utomhus med en telefon. Öppna sidan i telefonen för plats och kompass.',
   noGpsTitle: 'Enheten saknar GPS',
-  noGpsBody: 'Den vet bara ungefär var du är (±{accuracy} m), utifrån wifi eller internetanslutningen. {app} behöver en telefon med GPS.',
+  noGpsBody: 'Den vet bara ungefär var du är (±{accuracy}\u00a0m), utifrån wifi eller internetanslutningen. {App} behöver en telefon med GPS.',
   noCompassDeviceTitle: 'Enheten saknar kompass',
-  noCompassDeviceBody: '{app} behöver veta åt vilket håll du pekar. Öppna det i en telefon.',
+  noCompassDeviceBody: '{App} behöver veta åt vilket håll du pekar. Öppna sidan i en telefon.',
 
   stepsLocationIos: [
     'Tryck på ”aA” (eller sidikonen) i adressfältet.',
@@ -248,8 +280,13 @@ export const sv: Texts = {
     'Tillåt Plats och kontrollera att platstjänster är på i telefonen.',
   ],
   stepsCompassIos: [
-    'Webbläsaren frågar bara en gång per besök. Stäng fliken.',
-    'Öppna sidan igen och tryck Tillåt när den frågar om rörelse och orientering.',
+    'Stäng fliken.',
+    'Öppna sidan igen och tryck på Tillåt när den frågar om rörelse och orientering.',
+  ],
+  stepsCompassIosRetry: [
+    'Tryck på Försök igen.',
+    'Hjälper inte det: stäng fliken, öppna sidan igen och tryck på Tillåt om den frågar om rörelse och orientering.',
+    'Kontrollera att Platstjänster är på: Inställningar → Integritet och säkerhet → Platstjänster.',
   ],
   stepsCompassAndroid: [
     'Tryck på ikonen till vänster om webbadressen.',
@@ -262,30 +299,34 @@ export const sv: Texts = {
   ],
 
   calibrateTitle: 'Kalibrera kompassen',
-  calibrateBody: 'Rör telefonen i en stor åtta några gånger. Håll dig borta från metall, bilar och annan elektronik.',
+  calibrateBody: 'Rita en stor åtta i luften med telefonen, några gånger. Håll dig borta från metall, bilar och annan elektronik.',
+  calibrateUnsure: 'Kompassen är fortfarande osäker. Fortsätt.',
+  calibrateGood: 'Kompassen ser bra ut (±{degrees}°).',
   alignTitle: 'Peka mot norr',
-  alignBody: 'Bara om du vet exakt var norr är: peka telefonen dit och tryck på knappen.',
+  alignBody: 'Bara om du vet exakt var norr är: peka telefonen dit och tryck på länken.',
 
   tryAgain: 'Försök igen',
   continueAnyway: 'Fortsätt ändå',
-  continueWithoutCompass: 'Spela utan kompass',
+  continueWithoutCompass: 'Fortsätt utan kompass',
   done: 'Klar',
   calibrateButton: 'Kalibrera',
   alignButton: 'Här är norr',
   close: 'Stäng',
 
   barSearching: 'Söker GPS…',
-  barWeak: 'Svag GPS (±{accuracy} m). Gå ut i det fria.',
-  barStale: 'GPS tappad. Väntar på ny position…',
-  barFlatter: 'Håll telefonen plattare.',
+  barWeak: 'Svag GPS (±{accuracy}\u00a0m). Gå till en öppen plats.',
+  barStale: 'Tappade GPS-signalen. Väntar på ny position…',
+  barFlatter: 'Håll telefonen plant, som en bricka.',
   barHoldUp: 'Håll upp telefonen framför dig.',
   barHoldLower: 'Sänk telefonen lite.',
   barCompassStale: 'Kompassen pausad. Rör telefonen lite.',
   barCalibrate: 'Kompassen osäker. Tryck för att kalibrera.',
-  barCourse: 'Riktning från gången (ingen kompass).',
-  barNoCompass: 'Spelar utan kompass.',
-  barCoarse: 'Bara ungefärlig position (±{accuracy} m). Enheten saknar GPS.',
+  barCourse: 'Riktningen följer hur du går (ingen kompass).',
+  barNoCompass: 'Utan kompass.',
+  barNoCompassLong: 'Utan kompass. Tryck för hjälp.',
+  barCoarse: 'Bara ungefärlig position (±{accuracy}\u00a0m). Enheten saknar GPS.',
   barNoCompassDevice: 'Enheten saknar kompass.',
+  barAligned: 'Norr är inställt. Tryck för att ångra.',
 };
 
 export const languages: Record<string, Texts> = { en, sv };
@@ -299,6 +340,10 @@ export function getTexts(lang = 'en', overrides: TextOverrides = {}): Texts {
   return { ...base, ...overrides, lamp: { ...base.lamp, ...(overrides.lamp ?? {}) } } as Texts;
 }
 
-/** Replace {placeholders}. */
+/** Replace {placeholders}. {App} is {app} with a capital first letter unless given itself. */
 export const fill = (text: string, values: Record<string, string | number>): string =>
-  text.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
+  text.replace(/\{(\w+)\}/g, (match, key: string) => {
+    if (key in values) return String(values[key]);
+    if (key === 'App' && 'app' in values) { const app = String(values.app); return app.charAt(0).toUpperCase() + app.slice(1); }
+    return match;
+  });

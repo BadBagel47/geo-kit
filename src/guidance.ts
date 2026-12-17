@@ -53,8 +53,11 @@ export type Guidance = {
   screen: ScreenId | null;
   /** Small non-blocking message, or null. */
   bar: BarId | null;
-  /** True when the bar can be tapped to open calibration. */
-  barAction: 'calibrate' | null;
+  /**
+   * What tapping the bar does: "calibrate" opens calibration; "compass" (the "without compass"
+   * bar, when there is a compass screen to go back to) shows that screen again. Null: not tappable.
+   */
+  barAction: 'calibrate' | 'compass' | null;
   lamps: { location: LampState | null; compass: LampState | null };
   /** Values for text placeholders. */
   values: { accuracy: number | null };
@@ -80,8 +83,10 @@ export function getGuidance(fullState: GeoKitState, options: GuidanceOptions = {
     compass: compass ? compassLamp(compass.status) : null,
   };
   const accuracy = loc?.fix ? Math.round(loc.fix.accuracy) : null;
+  // The "without compass" bar leads back to the compass screen the player dismissed.
+  const compassHelp = (bar: BarId | null) => bar === 'no-compass' && !!compass && ['denied', 'missing', 'no-north'].includes(compass.status);
   const result = (screen: ScreenId | null, bar: BarId | null = null): Guidance =>
-    ({ screen, bar, barAction: bar === 'calibrate' ? 'calibrate' : null, lamps, values: { accuracy } });
+    ({ screen, bar, barAction: bar === 'calibrate' ? 'calibrate' : compassHelp(bar) ? 'compass' : null, lamps, values: { accuracy } });
 
   if (options.forced) return result(options.forced);
 

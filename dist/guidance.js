@@ -19,7 +19,9 @@ export function getGuidance(fullState, options = {}) {
         compass: compass ? compassLamp(compass.status) : null,
     };
     const accuracy = loc?.fix ? Math.round(loc.fix.accuracy) : null;
-    const result = (screen, bar = null) => ({ screen, bar, barAction: bar === 'calibrate' ? 'calibrate' : null, lamps, values: { accuracy } });
+    // The "without compass" bar leads back to the compass screen the player dismissed.
+    const compassHelp = (bar) => bar === 'no-compass' && !!compass && ['denied', 'missing', 'no-north'].includes(compass.status);
+    const result = (screen, bar = null) => ({ screen, bar, barAction: bar === 'calibrate' ? 'calibrate' : compassHelp(bar) ? 'compass' : null, lamps, values: { accuracy } });
     if (options.forced)
         return result(options.forced);
     const block = (id) => !dismissed.has(id);

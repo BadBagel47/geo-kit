@@ -65,7 +65,7 @@ try {
     const after = Number(await page.locator('#rose').getAttribute('data-angle'));
     assert.ok(Math.abs(after - before) < 10, `dial turned ${after - before}° instead of 4°`);
     await slider(page, 'beta', 88);
-    await page.getByText('Hold the phone flatter.').waitFor();
+    await page.getByText('Hold the phone flat, like a tray.').waitFor();
     await page.screenshot({ path: join(shots, 'bar-flatter.png') });
     await page.context().close();
   });
@@ -84,7 +84,7 @@ try {
     const page = await open('mode=map&sim=1&theme=terminal&north=magnetic');
     await page.evaluate(() => { window.geoKitSim.denyGps = true; });
     await page.getByRole('button', { name: 'Allow and start' }).click();
-    await page.getByRole('heading', { name: 'Location is blocked' }).waitFor();
+    await page.getByRole('heading', { name: 'Location is not allowed' }).waitFor();
     await page.getByText('Motion sensors').count(); // not shown here
     await page.getByText('Location → Allow').first().waitFor();
     const bg = await page.locator('.gk-card').evaluate(el => getComputedStyle(el).backgroundColor);
@@ -112,8 +112,12 @@ try {
     await silent.getByRole('button', { name: 'Tillåt och starta' }).click();
     await silent.getByRole('heading', { name: 'Ingen kompassignal' }).waitFor({ timeout: 12000 });
     await silent.screenshot({ path: join(shots, 'missing-sv.png') });
-    await silent.getByRole('button', { name: 'Spela utan kompass' }).click();
-    await silent.getByText('Spelar utan kompass.').waitFor();
+    await silent.getByRole('button', { name: 'Fortsätt utan kompass' }).click();
+    // F-031: the "without compass" bar can be tapped to get back to the compass screen.
+    await silent.getByRole('button', { name: 'Utan kompass. Tryck för hjälp.' }).click();
+    await silent.getByRole('heading', { name: 'Ingen kompassignal' }).waitFor();
+    await silent.getByRole('button', { name: 'Fortsätt utan kompass' }).click();
+    await silent.locator('.gk-bar').waitFor();
     await silent.context().close();
   });
 
@@ -122,7 +126,7 @@ try {
     await page.evaluate(() => { window.geoKitSim.compassOn = false; });
     await page.getByRole('button', { name: 'Allow and start' }).click();
     await page.getByRole('heading', { name: 'No compass signal' }).waitFor({ timeout: 12000 });
-    assert.equal(await page.getByRole('button', { name: 'Play without compass' }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Continue without compass' }).count(), 0);
     await page.context().close();
   });
 
@@ -134,6 +138,16 @@ try {
     await page.getByRole('button', { name: 'Calibrate screen' }).click();
     await page.getByRole('heading', { name: 'Calibrate the compass' }).waitFor();
     await page.screenshot({ path: join(shots, 'calibrate.png') });
+    // F-031: "This is north" is a small link, not a second button; the button is "Done".
+    assert.equal(await page.locator('.gk-link').count(), 1);
+    assert.equal(await page.locator('.gk-btn').count(), 1);
+    await page.getByRole('button', { name: 'This is north' }).click();
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('0°'));
+    // An Undo bar follows; tapping it takes the alignment back.
+    await page.getByRole('button', { name: 'North is set. Tap to undo.' }).click();
+    await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('320°'));
+    assert.equal(await page.locator('.gk-bar').filter({ hasText: 'North is set' }).count(), 0, 'the Undo bar goes away');
+    await page.getByRole('button', { name: 'Calibrate screen' }).click();
     await page.getByRole('button', { name: 'This is north' }).click();
     await page.waitForFunction(() => document.querySelector('dd[data-key="Heading"]')?.textContent?.startsWith('0°'));
     await page.getByRole('button', { name: 'Reset north alignment' }).click();
