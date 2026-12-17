@@ -14,7 +14,7 @@ Version 0.11.0 is built and tested automatically (66 unit tests, 22 browser chec
 
 | Project | Version | How | Status |
 |---|---|---|---|
-| `BadBagel47/vilse` (Vilse) | v0.6.0 | jsDelivr CDN link pinned to the tag (no own copy, so no update workflow; a new version is taken by changing the tag) | In use (reported by vilse's session 2026-12-10; not checked here, the repository is not readable from this session). Overrides some texts; reported B-010, asked for F-033 and F-034, told on 2026-12-12 that 0.8.0 has them |
+| `BadBagel47/vilse` (Vilse) | v0.6.0 | jsDelivr CDN link pinned to the tag (no own copy, so no update workflow; a new version is taken by changing the tag) | In use (reported by vilse's session 2026-12-10; not checked here, the repository is not readable from this session). Overrides some texts; reported B-010, asked for F-033 and F-034, told on 2026-12-12 that 0.8.0 has them; told on 2026-12-17 that 0.11.0 has its text and status bar proposals (F-026) |
 | `BadBagel47/gc-pocket-brain` (Pocket Brain) | – | Own copy in `vendor/geo-kit` (its Content Security Policy and offline use) | Planned (its F-027, 2026-12-08): navigation page, `map` mode; the accuracy cone from 0.6.0. The map part (`geo-kit/map`) was offered 2026-12-13; the owner parked it there (its F-042) and pocket-brain builds the gestures itself (its F-043) |
 
 ## Next steps
