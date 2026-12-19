@@ -6,6 +6,7 @@ IDs: one shared running series. B = bug, F = feature, D = planning/design. Prior
 
 | ID | Type | Priority | Description | Needs |
 |---|---|---|---|---|
+| F-039 | Feature | Medium | Shorter one-line status bar texts, proposed by vilse (2026-12-19; vilse's F-104): Swedish `barWeak` "Osäker position (±{accuracy} m)", `barStale` "Söker GPS igen…", `barCoarse` "Ungefärlig position (±{accuracy} m)", `barSearching` unchanged. Reasons given: two sentences wrap to two lines in the ~24 rem bar and cover more map; the state first reads at a glance while moving; "Gå till en öppen plats" often cannot be followed (on a bus, indoors); "Enheten saknar GPS" is not always true (a phone with exact location turned off also gets a rough position, see F-028); "position" says what the player cares about. Any explanation could move to what opens when the bar is tapped. English to follow the same principle (for example "Position uncertain (±{accuracy} m)", "Searching for GPS again…", "Approximate position (±{accuracy} m)"). Changes the weak-GPS wording the owner chose on 2026-12-17. When taken in: tell vilse the tag, so it can drop its own texts. | Owner's decision |
 | D-044 | Design | Medium | **Moved to the owner's ideas repository 2026-12-16** (owner: the material is stored there; mainly to improve wacka, may or may not happen): idea *Stigkartläggning* in `BadBagel47/ideas` (`ideas/path-mapper.md`). A separate path-mapping tool built on geo-kit and network-kit, to record paths missing from wacka's park map (wacka D-044). Nothing to do in geo-kit unless the idea is taken up. | Parkerad (2026-12-16): lives in the ideas repository |
 | D-005 | Design | High | Field test the test page outdoors on a real phone: Android (Pixel) in all three modes, and an iPhone if available. Check that the heading matches reality, that there are no jumps when tilting, that the screens are understandable, and that "At target" triggers at the right place. Download a report if something is wrong. | Owner, outdoors with a phone |
 | D-010 | Design | Low | Licence: the repo is public but has no licence file, so nobody else may legally reuse the code. Fine for the owner's own projects. Decide whether to add one (e.g. MIT) or keep it as is. | Owner's choice |
@@ -35,6 +36,9 @@ Proposal 2026-12-17, after version 0.11.0 (letters refer to this proposal only).
   - Question: also the rest of web basics 1.1 (no blue tap highlight, the test page's own select arrow, mobile basics), which waits for the owner's approval? Recommendation: yes, with this run.
 - **E** – strong model, medium level – More field tests, round 2 – after the owner's round 1 outdoors
   - D-018 (2)–(4) – iPhone run, GPS walk in difficult places, blocked permissions turned on again.
+- **G** – standard model, low level – Short status bar texts (small; can run alone)
+  - F-039 – vilse's one-line bar texts as defaults in Swedish and English.
+  - Question: replace "Svag GPS (±12 m). Gå till en öppen plats." (your choice on 2026-12-17) with vilse's "Osäker position (±12 m)", and shorten the lost-GPS and rough-position texts the same way? Recommendation: yes; one line covers less map and reads at a glance, and the rough-position text no longer claims a missing GPS that may only be a setting.
 - **F** – strong model, medium level – Semi-automatic tests – waits for network-kit 0.23.0 (published with the owner's "Publicera" there)
   - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 
