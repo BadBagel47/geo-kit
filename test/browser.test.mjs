@@ -730,7 +730,7 @@ try {
     await warn.getByRole('heading', { name: 'This device has no GPS' }).waitFor();
     await warn.screenshot({ path: join(shots, 'no-gps-warn.png') });
     await warn.getByRole('button', { name: 'Continue anyway' }).click();
-    await warn.getByText('Rough position only (±900 m)').waitFor();
+    await warn.getByText('Approximate position (±900 m)').waitFor();
     await warn.context().close();
 
     const blocked = await desktopPage('mode=none&sim=1&nogps=block');
@@ -740,7 +740,7 @@ try {
 
     const allowed = await desktopPage('mode=map&sim=1&nogps=allow');
     await allowed.getByRole('button', { name: 'Allow and start' }).click();
-    await allowed.getByText('Rough position only (±900 m)').waitFor();
+    await allowed.getByText('Approximate position (±900 m)').waitFor();
     await allowed.context().close();
   });
 

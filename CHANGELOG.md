@@ -8,6 +8,14 @@ What changed in each geo-kit release, and who it affects (D-016). Each release s
 
 The release workflow uses the section of a version as its release note, so write it before raising the version.
 
+## v0.12.0 – 2026-12-19
+
+New feature (old code keeps working). One change players see: shorter status bar texts that fit on one line, proposed by vilse (F-039). Projects that override these texts keep theirs.
+
+- Weak GPS: "Position uncertain (±12 m)" / "Osäker position (±12 m)" (was "Weak GPS (±12 m). Move to an open spot." / "Svag GPS (±12 m). Gå till en öppen plats.").
+- Lost GPS: "Searching for GPS again…" / "Söker GPS igen…".
+- Rough position only: "Approximate position (±900 m)" / "Ungefärlig position (±900 m)" (no longer claims the device has no GPS, which is not always true).
+
 ## v0.11.0 – 2026-12-17
 
 New feature, with changes players see on the ready-made screens. Projects that override texts keep their texts. One small breaking change for projects that draw their own screens with `getGuidance()` (see `barAction` below); projects that style the screens with their own CSS should check the CSS point. Reviewed by Fable before release.
