@@ -36,11 +36,11 @@ Proposal 2026-12-17, after version 0.11.0 (letters refer to this proposal only).
   - Question: also the rest of web basics 1.1 (no blue tap highlight, the test page's own select arrow, mobile basics), which waits for the owner's approval? Recommendation: yes, with this run.
 - **E** – strong model, medium level – More field tests, round 2 – after the owner's round 1 outdoors
   - D-018 (2)–(4) – iPhone run, GPS walk in difficult places, blocked permissions turned on again.
+- **F** – strong model, medium level – Semi-automatic tests – waits for network-kit 0.23.0 (published with the owner's "Publicera" there)
+  - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 - **G** – standard model, low level – Short status bar texts (small; can run alone)
   - F-039 – vilse's one-line bar texts as defaults in Swedish and English.
   - Question: replace "Svag GPS (±12 m). Gå till en öppen plats." (your choice on 2026-12-17) with vilse's "Osäker position (±12 m)", and shorten the lost-GPS and rough-position texts the same way? Recommendation: yes; one line covers less map and reads at a glance, and the rough-position text no longer claims a missing GPS that may only be a setting.
-- **F** – strong model, medium level – Semi-automatic tests – waits for network-kit 0.23.0 (published with the owner's "Publicera" there)
-  - F-018 – Scripts that measure by themselves and ask only what needs eyes.
 
 Waiting for the owner: D-005 with D-014 (field test outdoors, GK-1 to GK-11); D-010 (licence) is the owner's choice. F-021 waits for the owner's phone test of noxari. F-023 phase 2 waits for the field test's figures.
 
